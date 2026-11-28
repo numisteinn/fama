@@ -9,7 +9,7 @@ export default defineConfig({
   optimizeDeps: { entries: ["src/entry.ts"] },
   server: {
     port: Number(process.env.PORT ?? 5173),
-    proxy: { "/api": api, "/feed": api, "/media": api },
+    proxy: { "/api": api, "/feed": api, "/media": api, "/voice-previews": api },
   },
   build: {
     outDir: "dist",
