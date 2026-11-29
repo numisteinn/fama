@@ -18,6 +18,8 @@ export function EditEpisodeSheet({ episode, onSave, onClose }: Props) {
   const nextTitle = title.trim()
   const nextAuthor = author.trim()
   const resolvedAuthor = nextAuthor === "" ? null : nextAuthor
+  const storedTitle = episode.title.trim()
+  const storedAuthor = (episode.author ?? "").trim() || null
   const canSave = nextTitle !== "" && nextTitle.length <= 300 && nextAuthor.length <= 300
   const close = () => {
     if (!saving) onClose()
@@ -26,8 +28,8 @@ export function EditEpisodeSheet({ episode, onSave, onClose }: Props) {
   async function save() {
     if (!canSave || saving) return
     const patch: { title?: string; author?: string | null } = {
-      ...(nextTitle !== episode.title ? { title: nextTitle } : {}),
-      ...(resolvedAuthor !== episode.author ? { author: resolvedAuthor } : {}),
+      ...(nextTitle !== storedTitle ? { title: nextTitle } : {}),
+      ...(resolvedAuthor !== storedAuthor ? { author: resolvedAuthor } : {}),
     }
     if (patch.title === undefined && patch.author === undefined) {
       onClose()

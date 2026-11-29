@@ -353,19 +353,25 @@ describe("the native calls of one event, in order", () => {
     expect(device.sent).toEqual([at(46_525, NOW)])
   })
 
-  test("marking unplayed stays protected until both seek and pause are confirmed", () => {
+  test("marking unplayed stays protected across paused status jitter until playback resumes", () => {
     const device = paused()
     device.send({ _tag: "Toggle" })
     device.status({ position: 12, playing: true })
     device.calls.length = 0
     device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 0 })
     expect(device.calls).toEqual(["Seek 0", "Pause"])
-    // Native reports seek landing at 0 while still playing, then pauses 12 ms later.
+    // Three-status replay: pending seek at 0 while playing, first paused report at 0, then paused drift at 12 ms.
     device.status({ position: 0, playing: true })
+    device.status({ position: 0, playing: false })
     device.status({ position: 0.012, playing: false })
     device.send({ _tag: "Background" })
     expect(device.core.entries.e1).toEqual(at(0, NOW))
     expect(device.sent).toEqual([at(0, NOW)])
+    // Resuming playback clears the mark guard and tracks new progress normally.
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 0.5, playing: true })
+    device.status({ position: 6, playing: true })
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 6_000])
   })
 
   test("a newer mark wins an old server response and goes out again on refresh", () => {

@@ -218,24 +218,21 @@ const stillWantsPlay = (core: Core, status: NativeStatus, episode: Episode | und
   !core.awaitingPause && status.episodeId !== null &&
   (status.playing || (status.ended && (status.wantsPlay ?? core.wantsPlay) && (episode === undefined || isActive(episode.job))))
 
+const settleLanding = (core: Core, next: Core, status: NativeStatus, ms: number): Outcome => {
+  const isLanded = !next.awaitingPause && status.playing && (Math.abs(ms - (core.landingMs ?? 0)) < 1_000 || (!core.awaitingPause && ms !== positionMs(core.status)))
+  const tracker = isLanded ? { ...core.tracker, savedMs: ms, playing: status.playing, ended: status.ended }
+    : !next.awaitingPause && !status.playing ? { ...core.tracker, savedMs: core.landingMs ?? ms, playing: false, ended: status.ended } : core.tracker
+  return { core: { ...next, landingMs: isLanded ? null : core.landingMs, tracker }, effects: [] }
+}
+
 /** The native player said where it is. The save rule (`track`) says whether that is the listener's progress. */
 const takeStatus = (core: Core, status: NativeStatus, now: string): Outcome => {
   const ms = positionMs(status)
   const episode = listed(core, status.episodeId)
   const awaitingPause = core.awaitingPause &&
     !(status.episodeId === core.told?.episodeId && !status.playing && status.wantsPlay !== true)
-  const wantsPlay = stillWantsPlay(core, status, episode)
-  const next = { ...core, status, wantsPlay, awaitingPause }
-  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId) {
-    // `plan` moved the native player. A status that still has the old place is from before the move.
-    const isLanded = !awaitingPause && (Math.abs(ms - core.landingMs) < 1_000 || (!core.awaitingPause && ms !== positionMs(core.status)))
-    return isLanded
-      ? {
-          core: { ...next, landingMs: null, tracker: { ...core.tracker, savedMs: ms, playing: status.playing, ended: status.ended } },
-          effects: [],
-        }
-      : { core: next, effects: [] }
-  }
+  const next = { ...core, status, wantsPlay: stillWantsPlay(core, status, episode), awaitingPause }
+  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId) return settleLanding(core, next, status, ms)
   const step = track(core.tracker, { episodeId: status.episodeId, positionMs: ms, playing: status.playing, ended: status.ended })
   const tracked = { ...next, tracker: step.tracker, landingMs: null }
   return step.isSaved && status.episodeId ? stamp(tracked, status.episodeId, step.tracker.savedMs, now) : { core: tracked, effects: [] }
@@ -471,7 +468,7 @@ const applyIntent = (core: Core, episode: Episode | undefined, hasNewTracks: boo
     effects.push({ _tag: "Play" })
   }
   if (core.ask === "Pause") effects.push({ _tag: "Pause" })
-  return { landingMs: core.landingMs, shortOfMs: core.shortOfMs, effects }
+  return { landingMs: core.move !== null || core.ask === "Play" ? null : core.landingMs, shortOfMs: core.shortOfMs, effects }
 }
 
 const shouldFollowEntry = (core: Core, hasNews: boolean, hasNewTracks: boolean): boolean => {
