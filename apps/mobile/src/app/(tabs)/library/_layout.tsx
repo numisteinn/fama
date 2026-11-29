@@ -15,7 +15,7 @@ export default function LibraryStack() {
     >
       <Stack.Screen name="narrate-again" options={{ title: "Narrate again" }} />
       <Stack.Screen name="review" options={{ title: "Review" }} />
-      <Stack.Screen name="index" options={{ title: "Library" }} />
+      <Stack.Screen name="index" options={{ title: "Library", headerLargeTitle: false, headerTransparent: false, headerStyle: { backgroundColor: colors.background } }} />
     </Stack>
   )
 }

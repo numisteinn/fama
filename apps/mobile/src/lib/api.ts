@@ -9,6 +9,7 @@ import {
   Me,
   SampleList,
   SamplesRequest,
+  UpdateEpisode,
   VoiceList,
   type Sample,
   type SourceInput,
@@ -138,6 +139,11 @@ export function createApi(connection: Connection) {
     },
     retryEpisode: (id: string): Promise<Episode> =>
       json(Episode, `/api/episodes/${encodeURIComponent(id)}/retry`, { method: "POST" }),
+    updateEpisode: (id: string, patch: UpdateEpisode): Promise<Episode> =>
+      json(Episode, `/api/episodes/${encodeURIComponent(id)}`, {
+        ...jsonBody(Schema.encodeSync(UpdateEpisode)(patch)),
+        method: "PATCH",
+      }),
     putProgress: (id: string, progress: EpisodeProgress): Promise<EpisodeProgress> =>
       json(EpisodeProgress, `/api/episodes/${encodeURIComponent(id)}/progress`, {
         method: "PUT",

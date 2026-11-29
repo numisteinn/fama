@@ -1,28 +1,35 @@
-import { type Episode, isFinished } from "@fama/contracts"
+import type { Episode } from "@fama/contracts"
 import { useRef, useState } from "react"
 import { StyleSheet, Text, View } from "react-native"
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable"
 import { useDownloads } from "../lib/downloads"
-import { duration, isPlayable, jobLabel, totalSeconds } from "../lib/format"
+import { duration, isPlayable, jobLabel } from "../lib/format"
+import type { LibraryItem } from "../lib/libraryFilter"
 import { usePlayerStatus } from "../player/player"
-import { useProgressMs } from "../player/progress"
 import { colors, fonts, radius, space } from "../theme"
 import { Artwork } from "./Artwork"
 import { Icon, Tap } from "./ui"
 
 type Props = {
-  episode: Episode
-  onNarrateAgain: (episode: Episode) => void
+  item: LibraryItem
+  onOptions: (item: LibraryItem) => void
   onReview: (episode: Episode) => void
   onPlay: (episode: Episode) => void
   onRetry: (episode: Episode) => Promise<void>
   onDelete: (episode: Episode) => void
 }
 
-export function EpisodeRow({ episode, onNarrateAgain, onReview, onPlay, onRetry, onDelete }: Props) {
+export function EpisodeRow({ item, onOptions, onReview, onPlay, onRetry, onDelete }: Props) {
+  const { episode, listening } = item
   const swipeable = useRef<SwipeableMethods>(null)
   const playable = isPlayable(episode)
-  const editable = episode.job._tag === "Ready" || episode.job._tag === "Failed"
+  const reviewing = episode.job._tag === "Review"
+  const playbackText = listening.remainingText
+  const details = [
+    episode.author,
+    episode.job._tag === "Ready" && playbackText !== null ? null : episodeDetails(episode, listening.totalMs),
+    playbackText,
+  ].filter(Boolean).join(", ")
   return (
     <ReanimatedSwipeable
       ref={swipeable}
@@ -48,28 +55,29 @@ export function EpisodeRow({ episode, onNarrateAgain, onReview, onPlay, onRetry,
         <Tap
           style={styles.main}
           accessibilityRole="button"
-          accessibilityLabel={episode.job._tag === "Review" ? `Review ${episode.title}` : episode.title}
-          onPress={() => episode.job._tag === "Review" ? onReview(episode) : playable && onPlay(episode)}
+          accessibilityLabel={reviewing ? `Review ${episode.title}` : episode.title}
+          accessibilityValue={{ text: details }}
+          accessibilityState={{ disabled: !reviewing && !playable }}
+          onPress={reviewing || playable ? () => reviewing ? onReview(episode) : onPlay(episode) : undefined}
         >
           <Artwork episode={episode} size={56} rounded={radius.sm} />
           <View style={styles.body}>
             <Text style={styles.title} numberOfLines={2}>
               {episode.title}
             </Text>
-            <Meta episode={episode} />
+            {episode.author !== null ? <Text style={styles.metaText} numberOfLines={1}>{episode.author}</Text> : null}
+            <Meta item={item} />
+            {listening.remainingText !== null ? (
+              <View style={styles.listeningTrack}>
+                <View style={[styles.progressFill, { width: `${listening.fraction * 100}%` }]} />
+              </View>
+            ) : null}
           </View>
         </Tap>
-        {editable ? (
-          <Tap
-            accessibilityRole="button"
-            accessibilityLabel={`Edit ${episode.title}`}
-            style={styles.edit}
-            onPress={() => onNarrateAgain(episode)}
-          >
-            <Icon name="pencil" size={18} color={colors.textSecondary} />
-          </Tap>
-        ) : null}
         {episode.job._tag === "Failed" ? <RetryButton onRetry={() => onRetry(episode)} /> : null}
+        <Tap accessibilityRole="button" accessibilityLabel={`Actions for ${episode.title}`} style={styles.options} onPress={() => onOptions(item)}>
+          <Icon name="ellipsis" size={20} color={colors.textSecondary} />
+        </Tap>
       </View>
       {episode.job._tag === "Running" && episode.job.total > 0 ? (
         <View style={styles.progressTrack}>
@@ -80,10 +88,14 @@ export function EpisodeRow({ episode, onNarrateAgain, onReview, onPlay, onRetry,
   )
 }
 
-function Meta({ episode }: { episode: Episode }) {
+function episodeDetails(episode: Episode, totalMs: number): string {
+  if (episode.job._tag === "Ready") return duration(totalMs / 1000)
+  return episode.job._tag === "Failed" ? episode.job.reason : jobLabel(episode.job)
+}
+
+function Meta({ item: { episode, listening } }: { item: LibraryItem }) {
   const downloads = useDownloads()
   const status = usePlayerStatus()
-  const savedMs = useProgressMs(episode.id)
   const nowPlaying = status.episodeId === episode.id && status.playing
   const download = downloads.state(episode)
   const { job } = episode
@@ -98,28 +110,24 @@ function Meta({ episode }: { episode: Episode }) {
       </View>
     )
   }
-  if (job._tag !== "Ready") {
-    return (
-      <View style={styles.meta}>
-        <Icon name={job._tag === "Queued" ? "clock" : "waveform"} size={15} color={colors.accent} />
-        <Text style={[styles.metaText, { color: colors.accent }]} numberOfLines={1}>
-          {jobLabel(job)}
-        </Text>
-      </View>
-    )
-  }
-
-  const total = totalSeconds(episode)
-  const saved = savedMs / 1000
-  const text = isFinished(savedMs, total * 1000) ? "Played" : saved > 5 ? `${duration(total - saved)} left` : duration(total)
+  const working = job._tag !== "Ready"
+  const text = listening.remainingText ?? episodeDetails(episode, listening.totalMs)
   return (
-    <View style={styles.meta}>
-      {nowPlaying ? <Icon name="speaker.wave.2.fill" size={15} color={colors.accent} /> : null}
-      <Text style={styles.metaText} numberOfLines={1}>
-        {text}
-      </Text>
-      {download._tag === "Done" ? <Icon name="arrow.down.circle.fill" size={15} color={colors.textSecondary} /> : null}
-      {download._tag === "Downloading" ? <Text style={styles.metaText}>{`${download.done}/${download.total}`}</Text> : null}
+    <View>
+      {working ? (
+        <View style={styles.meta}>
+          <Icon name={job._tag === "Queued" ? "clock" : "waveform"} size={15} color={colors.accent} />
+          <Text style={[styles.metaText, styles.job]} numberOfLines={1}>{jobLabel(job)}</Text>
+        </View>
+      ) : null}
+      {!working || listening.remainingText !== null ? (
+        <View style={styles.meta}>
+          {nowPlaying ? <Icon name="speaker.wave.2.fill" size={15} color={colors.accent} /> : null}
+          <Text style={styles.metaText} numberOfLines={1}>{text}</Text>
+          {download._tag === "Done" ? <Icon name="arrow.down.circle.fill" size={15} color={colors.textSecondary} /> : null}
+          {download._tag === "Downloading" ? <Text style={styles.metaText}>{`${download.done}/${download.total}`}</Text> : null}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -154,12 +162,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   main: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.md },
-  edit: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  options: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   body: { flex: 1, gap: 4 },
   title: { fontFamily: fonts.medium, fontSize: 17, lineHeight: 22, color: colors.text },
   meta: { flexDirection: "row", alignItems: "center", gap: 6 },
   metaText: { fontFamily: fonts.regular, fontSize: 15, color: colors.textSecondary, fontVariant: ["tabular-nums"] },
   reason: { flexShrink: 1, color: colors.danger },
+  job: { flexShrink: 1, color: colors.accent },
+  listeningTrack: { height: 3, borderRadius: 2, marginTop: 2, backgroundColor: colors.surfaceRaised },
   progressTrack: { position: "absolute", left: space.lg + 56 + space.md, right: space.lg, bottom: 6, height: 3, borderRadius: 2, backgroundColor: colors.surfaceRaised },
   progressFill: { height: 3, borderRadius: 2, backgroundColor: colors.accent },
   retry: {

@@ -339,6 +339,89 @@ describe("the native calls of one event, in order", () => {
     expect(device.sent.map((entry) => entry.positionMs)).toEqual([17_000])
   })
 
+  test("marking the loaded episode pauses and seeks without resaving its old position", () => {
+    const device = paused()
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 12, playing: true })
+    device.calls.length = 0
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 46_525 })
+    expect(device.calls).toEqual(["Seek 46525", "Pause"])
+    device.status({ position: 12.5, playing: true })
+    device.status({ position: 46.275 })
+    device.send({ _tag: "Background" })
+    expect(device.core.entries.e1).toEqual(at(46_525, NOW))
+    expect(device.sent).toEqual([at(46_525, NOW)])
+  })
+
+  test("marking unplayed stays protected across paused status jitter until playback resumes", () => {
+    const device = paused()
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 12, playing: true })
+    device.calls.length = 0
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 0 })
+    expect(device.calls).toEqual(["Seek 0", "Pause"])
+    // Three-status replay: pending seek at 0 while playing, first paused report at 0, then paused drift at 12 ms.
+    device.status({ position: 0, playing: true })
+    device.status({ position: 0, playing: false })
+    device.status({ position: 0.012, playing: false })
+    device.send({ _tag: "Background" })
+    expect(device.core.entries.e1).toEqual(at(0, NOW))
+    expect(device.sent).toEqual([at(0, NOW)])
+    // Resuming playback clears the mark guard and tracks new progress normally.
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 0.5, playing: true })
+    device.status({ position: 6, playing: true })
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 6_000])
+  })
+
+  test("marking unplayed when already at 0 ms stays protected and accepts a paused lock-screen skip", () => {
+    const device = paused()
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 0, playing: true })
+    device.calls.length = 0
+    device.sent.length = 0
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 0 })
+    expect(device.calls).toEqual(["Pause"])
+    device.status({ position: 0, playing: false })
+    device.status({ position: 0.012, playing: false })
+    device.send({ _tag: "Background" })
+    expect(device.core.entries.e1?.positionMs).toBe(0)
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0])
+    // A lock-screen seek (2.012 s, under the 5 s threshold) while paused is saved immediately without needing Background.
+    device.status({ position: 2.012, playing: false })
+    expect(device.core.entries.e1?.positionMs).toBe(2_012)
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 2_012])
+    device.send({ _tag: "Background" })
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 2_012])
+  })
+
+  test("a restore status from before a newer refresh never overwrites the newer progress", () => {
+    const device = phone({ e1: older })
+    device.library([ready])
+    device.send({ _tag: "Restore", episodeId: ready.id })
+    device.calls.length = 0
+    device.sent.length = 0
+    // Before the first native status arrives, a refresh brings a newer position of 500 ms.
+    device.library([{ ...ready, progress: at(500, "2026-11-23T11:30:00.000Z") }])
+    // The first paused status from the initial restore arrives at 10,000 ms.
+    device.status({ position: 10, playing: false })
+    expect(device.core.entries.e1).toEqual(at(500, "2026-11-23T11:30:00.000Z"))
+    expect(device.sent).toEqual([])
+  })
+
+  test("a newer mark wins an old server response and goes out again on refresh", () => {
+    const device = phone()
+    device.library([ready])
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 46_525 })
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 0 })
+    const played = at(46_525, NOW)
+    const unplayed = at(0, "2026-11-23T12:00:00.001Z")
+    device.send({ _tag: "PushAnswered", episodeId: ready.id, sent: played, stored: newer })
+    device.library([{ ...ready, progress: played }])
+    expect(device.core.entries.e1).toEqual(unplayed)
+    expect(device.sent).toEqual([played, unplayed, unplayed])
+  })
+
   test("the button takes a wait for the next chapter back", () => {
     const device = paused(running)
     device.send({ _tag: "Toggle" })

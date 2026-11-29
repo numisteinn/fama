@@ -10,7 +10,7 @@ import { type Episode, type EpisodeProgress, awaitedAfter, playStart } from "@fa
 import { isActive } from "../lib/format"
 import type { NativeStatus } from "./native"
 import { remapReplacedPosition } from "./remapPosition"
-import { IDLE_TRACKER, type Tracker, isSameProgress, planSync, restMs, startMs, takesAnswer, track } from "./progressRules"
+import { IDLE_TRACKER, type Tracker, isSameProgress, markedEntry, planSync, restMs, startMs, takesAnswer, track } from "./progressRules"
 
 export const IDLE_STATUS: NativeStatus = {
   episodeId: null,
@@ -132,6 +132,7 @@ export type PlayerEvent =
   | { readonly _tag: "Skip"; readonly deltaMs: number }
   /** The listener deleted an episode. */
   | { readonly _tag: "Forget"; readonly episodeId: string }
+  | { readonly _tag: "MarkProgress"; readonly episodeId: string; readonly positionMs: number }
   | { readonly _tag: "Status"; readonly status: NativeStatus }
   /** The resolved track URLs of the loaded episode, from `player.ts`, after the download state changed. */
   | { readonly _tag: "Resolved"; readonly episodeId: string; readonly urls: ReadonlyArray<string> }
@@ -217,27 +218,29 @@ const stillWantsPlay = (core: Core, status: NativeStatus, episode: Episode | und
   !core.awaitingPause && status.episodeId !== null &&
   (status.playing || (status.ended && (status.wantsPlay ?? core.wantsPlay) && (episode === undefined || isActive(episode.job))))
 
+const isPausedNativeMove = (core: Core, next: Core, status: NativeStatus, ms: number): boolean =>
+  core.landingMs !== null && status.episodeId === core.tracker.episodeId && core.status.episodeId === status.episodeId &&
+  !core.awaitingPause && !next.awaitingPause && !status.playing &&
+  Math.abs(positionMs(core.status) - core.landingMs) < 1_000 && Math.abs(ms - core.landingMs) >= 1_000
+
+const settleLanding = (core: Core, next: Core, status: NativeStatus, ms: number): Outcome => {
+  const isLanded = !next.awaitingPause && status.playing && (Math.abs(ms - (core.landingMs ?? 0)) < 1_000 || (!core.awaitingPause && ms !== positionMs(core.status)))
+  const tracker = isLanded ? { ...core.tracker, savedMs: ms, playing: status.playing, ended: status.ended }
+    : !next.awaitingPause && !status.playing ? { ...core.tracker, savedMs: core.landingMs ?? ms, playing: false, ended: status.ended } : core.tracker
+  return { core: { ...next, landingMs: isLanded ? null : core.landingMs, tracker }, effects: [] }
+}
+
 /** The native player said where it is. The save rule (`track`) says whether that is the listener's progress. */
 const takeStatus = (core: Core, status: NativeStatus, now: string): Outcome => {
   const ms = positionMs(status)
   const episode = listed(core, status.episodeId)
-  const awaitingPause = core.awaitingPause &&
-    !(status.episodeId === core.told?.episodeId && !status.playing && status.wantsPlay !== true)
-  const wantsPlay = stillWantsPlay(core, status, episode)
-  const next = { ...core, status, wantsPlay, awaitingPause }
-  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId) {
-    // `plan` moved the native player. A status that still has the old place is from before the move.
-    const isLanded = Math.abs(ms - core.landingMs) < 1_000 || ms !== positionMs(core.status)
-    return isLanded
-      ? {
-          core: { ...next, landingMs: null, tracker: { ...core.tracker, savedMs: ms, playing: status.playing, ended: status.ended } },
-          effects: [],
-        }
-      : { core: next, effects: [] }
-  }
+  const awaitingPause = core.awaitingPause && !(status.episodeId === core.told?.episodeId && !status.playing && status.wantsPlay !== true)
+  const next = { ...core, status, wantsPlay: stillWantsPlay(core, status, episode), awaitingPause }
+  const nativeMove = isPausedNativeMove(core, next, status, ms)
+  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId && !nativeMove) return settleLanding(core, next, status, ms)
   const step = track(core.tracker, { episodeId: status.episodeId, positionMs: ms, playing: status.playing, ended: status.ended })
-  const tracked = { ...next, tracker: step.tracker, landingMs: null }
-  return step.isSaved && status.episodeId ? stamp(tracked, status.episodeId, step.tracker.savedMs, now) : { core: tracked, effects: [] }
+  const tracked = { ...next, tracker: nativeMove ? { ...step.tracker, savedMs: ms } : step.tracker, landingMs: null }
+  return (step.isSaved || nativeMove) && status.episodeId ? stamp(tracked, status.episodeId, tracked.tracker.savedMs, now) : { core: tracked, effects: [] }
 }
 
 /**
@@ -300,6 +303,18 @@ const pushAnswered = (core: Core, event: Extract<PlayerEvent, { _tag: "PushAnswe
   }
 }
 
+const markProgress = (core: Core, event: Extract<PlayerEvent, { _tag: "MarkProgress" }>, now: string): Outcome => {
+  const { episodeId } = event
+  const entry = markedEntry(event.positionMs, now, core.entries[episodeId], listed(core, episodeId)?.progress)
+  const held = core.held?.episodeId === episodeId ? null : core.held
+  const next = { ...core, entries: { ...core.entries, [episodeId]: entry }, held }
+  // Pause and follow the new entry if this episode is loaded, so a later save cannot send the old position.
+  return {
+    core: core.told?.episodeId === episodeId ? { ...next, ask: "Pause", wantsPlay: false } : next,
+    effects: [{ _tag: "Push", episodeId, entry }],
+  }
+}
+
 /** Changes intent and facts for `event`. It makes no native call. */
 const handle = (core: Core, event: PlayerEvent, now: string): Outcome => {
   switch (event._tag) {
@@ -345,6 +360,8 @@ const handle = (core: Core, event: PlayerEvent, now: string): Outcome => {
         effects: [],
       }
     }
+    case "MarkProgress":
+      return markProgress(core, event, now)
     case "Status":
       return takeStatus(core, event.status, now)
     case "Resolved":
@@ -414,13 +431,12 @@ const followEntry = (core: Core, episode: Episode, entry: EpisodeProgress, hasNe
   const targetMs = autoplay ? startMs(entry, episode) : restMs(entry, episode)
   const totalMs = lengthMs(episode)
   const shortOfMs = entry.positionMs > totalMs ? entry.positionMs : null
-  let landingMs: number | null = Math.min(targetMs, totalMs)
+  const landingMs = Math.min(targetMs, totalMs)
   const effects: Array<NativeCall> = []
   if (hasNewTracks) effects.push({ _tag: "Load", episode, positionMs: targetMs, autoplay })
   else {
     // Seeking again at the end of the queue would play its last moment again.
     if (Math.abs(targetMs - positionMs(core.status)) >= 1) effects.push({ _tag: "Seek", positionMs: targetMs })
-    else landingMs = core.landingMs
     if (core.ask === "Play") effects.push({ _tag: "Play" })
     if (core.ask === "Pause") effects.push({ _tag: "Pause" })
   }
@@ -456,7 +472,7 @@ const applyIntent = (core: Core, episode: Episode | undefined, hasNewTracks: boo
     effects.push({ _tag: "Play" })
   }
   if (core.ask === "Pause") effects.push({ _tag: "Pause" })
-  return { landingMs: core.landingMs, shortOfMs: core.shortOfMs, effects }
+  return { landingMs: core.move !== null || core.ask === "Play" ? null : core.landingMs, shortOfMs: core.shortOfMs, effects }
 }
 
 const shouldFollowEntry = (core: Core, hasNews: boolean, hasNewTracks: boolean): boolean => {

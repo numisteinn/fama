@@ -99,6 +99,11 @@ describe("sleep timer modes", () => {
     // Seeking back to chapter 0 also re-arms to chapter 0.
     controller.onManualSeek(episode, 10)
     expect(controller.getSnapshot().mode).toEqual({ _tag: "EndOfChapter", chapterIndex: 0 })
+    // Jumping to the end of the episode (Mark Played) re-arms to the last chapter so it never seeks back to chapter 1 start.
+    controller.onManualSeek(episode, 150)
+    controller.check(status({ index: 1, ended: true }), 0, episode)
+    expect(seek).not.toHaveBeenCalled()
+    expect(controller.getSnapshot().mode).toEqual({ _tag: "Off" })
   })
 
   test("clears an armed timer when the episode changes", () => {

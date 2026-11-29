@@ -209,6 +209,14 @@ export const player = {
   saveNow() {
     dispatch({ _tag: "Background" })
   },
+  /** Changes the saved position from the Library and sends it through the normal progress sync. */
+  markProgress(episodeId: string, positionMs: number) {
+    const rounded = Math.round(positionMs)
+    if (core.told?.episodeId === episodeId) {
+      observerListeners.forEach((listener) => listener("seek", rounded / 1000))
+    }
+    dispatch({ _tag: "MarkProgress", episodeId, positionMs: rounded })
+  },
   /** Stops and forgets an episode, for example after it was deleted. */
   forget(episodeId: string) {
     if (prefs.lastEpisodeId === episodeId) remember(null)

@@ -53,6 +53,13 @@ export function track(tracker: Tracker, moment: Moment): { readonly tracker: Tra
 export const isSameProgress = (a: EpisodeProgress, b: EpisodeProgress): boolean =>
   a.positionMs === b.positionMs && a.updatedAt === b.updatedAt
 
+/** An explicit mark wins over both saved entries, including another mark from the same millisecond. */
+export function markedEntry(positionMs: number, now: string, local?: EpisodeProgress, server?: EpisodeProgress | null): EpisodeProgress {
+  const localAt = local ? Date.parse(local.updatedAt) + 1 : 0
+  const serverAt = server ? Date.parse(server.updatedAt) + 1 : 0
+  return { positionMs, updatedAt: new Date(Math.max(Date.parse(now), localAt, serverAt)).toISOString() }
+}
+
 /**
  * What a library load does with the device's entries: send each one newer than the server's, and take each newer
  * server entry with its own stamp. Nothing gets a new stamp.

@@ -47,9 +47,12 @@ export function jobLabel(job: JobState): string {
   }
 }
 
+export function totalDurationMs(episode: Episode): number {
+  return episode.durationMs ?? episode.chapters.reduce((sum, chapter) => sum + chapter.durationMs, 0)
+}
+
 export function totalSeconds(episode: Episode): number {
-  if (episode.durationMs !== null) return episode.durationMs / 1000
-  return episode.chapters.reduce((sum, chapter) => sum + chapter.durationMs, 0) / 1000
+  return totalDurationMs(episode) / 1000
 }
 
 /** Playable once the first chapter exists, even while the job runs. */
