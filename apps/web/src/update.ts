@@ -1,4 +1,4 @@
-import type { Episode, EpisodeId, SourceInput, VoiceRef } from "@fama/contracts"
+import type { EpisodeId, SourceInput, VoiceRef } from "@fama/contracts"
 import { Option, Record, Redacted } from "effect"
 import { type Connection, isSameConnection } from "~/core/api"
 import { SetAudioRate } from "~/core/audio"
@@ -18,7 +18,8 @@ import {
   focusAddText,
   focusDeleteConfirm,
 } from "~/command"
-import { fetchEpisodes, fetchLibrary, withEpisodes } from "~/libraryState"
+import { libraryOrganizeDefaults, libraryOrganizeHandlers } from "~/libraryOrganize"
+import { fetchEpisodes, fetchLibrary, setServerProgress, withEpisodes } from "~/libraryState"
 import { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes, toDraft } from "~/model"
 import { playerOf, runPlayer } from "~/playerGlue"
@@ -36,6 +37,7 @@ export const initApp = (flags: Flags): UpdateResult => {
   const model: AppModel = {
     connection,
     connectionGeneration: 0,
+    ...libraryOrganizeDefaults,
     libraryRequests: 0,
     libraryRequestsInFlight: [],
     maybeEpisodes: Option.none(),
@@ -92,6 +94,7 @@ const changeConnection = (model: AppModel, connection: Connection): AppModel => 
     ...model,
     connection,
     connectionGeneration: model.connectionGeneration + 1,
+    ...libraryOrganizeDefaults,
     voices: [],
     reviewSaves: sameOrigin ? model.reviewSaves : {},
     reviewVoices: sameOrigin ? model.reviewVoices : {},
@@ -165,16 +168,6 @@ const followStoredSettings =
 const answerLibrary = (model: AppModel, request: number): AppModel => ({
   ...model,
   libraryRequestsInFlight: model.libraryRequestsInFlight.filter((sent) => sent !== request),
-})
-
-/** Shows `progress` as the server's on the episode in the list. */
-const setServerProgress = (episodeId: EpisodeId, progress: Episode["progress"]): Step => (model) => ({
-  model: {
-    ...model,
-    maybeEpisodes: Option.map(model.maybeEpisodes, (list) =>
-      list.map((item) => (item.id === episodeId ? { ...item, progress } : item)),
-    ),
-  },
 })
 
 const forgetRow = (episodeId: EpisodeId): Step => (model) => ({
@@ -294,8 +287,9 @@ const pickChapter = (value: string): Step => (model) => {
 const handle = (model: AppModel, message: AppMessage): StepReturn =>
   AppMessage.match(message, {
     ...screenHandlers(model),
+    ...libraryOrganizeHandlers(model),
     SucceededFetchEpisodes: ({ generation, request, episodes: list }) => {
-      const isListed = isCurrent(model, generation)
+      const isListed = isCurrent(model, generation) && request > model.libraryRequestsBeforeWrite
       const answered = answerLibrary(model, request)
       if (!isListed) return runPlayer(answered, Player.settlePendingPlay(request, false))
       const listed = withEpisodes(() => list)({ ...answered, maybeLibraryFailure: Option.none() }).model
@@ -364,7 +358,7 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
     ClickedPlayEpisode: ({ episodeId }) =>
       Option.match(Option.fromNullishOr(episodes(model).find((item) => item.id === episodeId)), {
         onNone: () => ({ model }),
-        onSome: (episode) => runPlayer(model, Player.start(episode)),
+        onSome: (episode) => model.libraryWrites[episode.id] === "progress" ? { model } : runPlayer(model, Player.start(episode)),
       }),
     ClickedRetry: ({ episodeId }) => ({
       model: { ...model, rowErrors: Record.remove(model.rowErrors, episodeId) },
@@ -434,7 +428,8 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
     PausedAudio: () => runPlayer(model, Player.takeOwnPause),
     EndedChapter: () => endedChapterWithSleep(model),
     FailedPlayAudio: () => runPlayer(model, Player.failedPlay),
-    GotStoredProgress: ({ episodeId, intent, stored }) => runPlayer(model, Player.startFromStored(episodeId, intent, stored)),
+    GotStoredProgress: ({ episodeId, intent, stored }) =>
+      model.libraryWrites[episodeId] === "progress" ? { model } : runPlayer(model, Player.startFromStored(episodeId, intent, stored)),
 
     SavedProgress: ({ episodeId, progress }) => runPlayer(model, Player.takeStamp(episodeId, progress)),
     SucceededPushProgress: ({ episodeId, sent, stored }) => {

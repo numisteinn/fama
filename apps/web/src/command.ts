@@ -14,8 +14,9 @@ import { Command, Component } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
 import { Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { ApiFailure, Connection, episodePath, send, sendJson } from "~/core/api"
+import { ApiFailure, Connection, episodePath, putProgress, send, sendJson } from "~/core/api"
 import { PROGRESS_PREFIX, storedProgress } from "~/core/flags"
+import { SetEpisodeProgress, UpdateEpisode } from "~/libraryOrganizeCommands"
 import { AppMessage } from "~/message"
 import { FamaConnection } from "~/core/services"
 import { AddTextRef, DeleteConfirmRef } from "~/ui/refs"
@@ -165,16 +166,7 @@ export class PushProgress extends Command.Service<PushProgress>()("app/PushProgr
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient
       return ({ connection, episodeId, progress }) =>
-        sendJson(
-          EpisodeProgress,
-          connection,
-          "PUT",
-          `${episodePath(episodeId)}/progress`,
-          {
-            withBody: (request) => HttpClientRequest.bodyJsonUnsafe(request, encodeProgress(progress)),
-            isKeepalive: true,
-          },
-        ).pipe(
+        putProgress(connection, episodeId, progress).pipe(
           Effect.provideService(HttpClient.HttpClient, client),
           Effect.map((stored) => AppMessage.SucceededPushProgress({ episodeId, sent: progress, stored })),
           Effect.catch(() => Effect.succeed(AppMessage.FailedPushProgress({ episodeId }))),
@@ -416,6 +408,8 @@ export type AppCommandServices =
   | CreateEpisodeFromSource
   | UploadEpisode
   | RetryEpisode
+  | SetEpisodeProgress
+  | UpdateEpisode
   | DeleteEpisode
   | PushProgress
   | StoreConnection
@@ -431,6 +425,8 @@ export const appCommandsLayer = Layer.mergeAll(
   CreateEpisodeFromSource.layer,
   UploadEpisode.layer,
   RetryEpisode.layer,
+  SetEpisodeProgress.layer,
+  UpdateEpisode.layer,
   DeleteEpisode.layer,
   PushProgress.layer,
   StoreConnection.layer,

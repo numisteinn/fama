@@ -5,4 +5,5 @@ export const FILE_INPUT_ID = "file-input"
 export const ADD_TEXT_ID = "add-text"
 
 export const AddTextRef = Html.ref("AddText", "textarea")
+export const LibraryTitleRef = Html.ref("LibraryTitle", "input")
 export const DeleteConfirmRef = Html.ref("DeleteConfirm", "button")

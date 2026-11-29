@@ -1,6 +1,6 @@
 # Organize (archive, title, author)
 
-The owner puts an episode away and takes it back, and renames its title or author. One `PATCH /api/episodes/:id` writes the row: no lease, no worker wake, no new audio. An archived episode keeps its audio and its place in the library list, but the private feed leaves it out, so a podcast app drops it without anything being deleted. No screen shows this yet. The proof is the client route, the feed and the media.
+The owner puts an episode away and takes it back, and renames its title or author. One `PATCH /api/episodes/:id` writes the row: no lease, no worker wake, no new audio. An archived episode keeps its audio and its place in the library list, but the private feed leaves it out, so a podcast app drops it without anything being deleted. This recipe checks the client route, feed and media.
 
 ## Sub-features
 
@@ -12,7 +12,7 @@ The owner puts an episode away and takes it back, and renames its title or autho
 
 ## How to get to it (user POV)
 
-- No screen yet. The library will get an inbox and an archive. Today the owner drives the feature with the API.
+- On the web, use the [Library row actions](./library-organize-web.md). Use this recipe to check the API and Feed directly.
 
 ## Driving it with preview tools and agent-device
 
