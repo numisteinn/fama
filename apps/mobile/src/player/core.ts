@@ -465,17 +465,12 @@ const shouldFollowEntry = (core: Core, hasNews: boolean, hasNewTracks: boolean):
   return hasNews && !(core.wantsPlay && !core.status.ended)
 }
 
-type Changes = {
-  readonly hasNewTracks: boolean
-  readonly urlsReplaced: boolean
-  readonly resolvedChanged: boolean
-}
+type Changes = { readonly hasNewTracks: boolean; readonly urlsReplaced: boolean; readonly resolvedChanged: boolean }
 
 /** The resolved URLs of the loaded episode now, and whether they changed since the native player was told. */
 const resolveTracks = (told: Told, resolved: { readonly episodeId: string; readonly urls: ReadonlyArray<string> } | null) => {
   const urls = resolved !== null && resolved.episodeId === told.episodeId ? resolved.urls : told.resolvedUrls
-  const changed = urls.length !== told.resolvedUrls.length || urls.some((url, index) => url !== told.resolvedUrls[index])
-  return { urls, changed }
+  return { urls, changed: urls.length !== told.resolvedUrls.length || urls.some((url, index) => url !== told.resolvedUrls[index]) }
 }
 
 /** What the native player does when it already has the episode: follow a newer entry, reload re-narrated URLs, or
@@ -530,24 +525,13 @@ export const plan = (core: Core, now: string): Outcome => {
   const entry = core.entries[told.episodeId]
   const nextStamp = entry?.updatedAt ?? core.followedAt
   const wantsPlay = core.ask === null ? core.wantsPlay : core.ask === "Play"
-  const { landingMs, shortOfMs, effects } = sameEpisodeEffects(
-    core,
-    told,
-    episode,
-    { hasNewTracks, urlsReplaced, resolvedChanged: resolved.changed },
-    wantsPlay,
-  )
-
+  const changes = { hasNewTracks, urlsReplaced, resolvedChanged: resolved.changed }
+  const { landingMs, shortOfMs, effects } = sameEpisodeEffects(core, told, episode, changes, wantsPlay)
   return {
     core: {
-      ...core,
-      ...done,
-      told: { ...nextTold, resolvedUrls: resolved.urls },
-      wantsPlay,
+      ...core, ...done, told: { ...nextTold, resolvedUrls: resolved.urls }, wantsPlay,
       awaitingPause: core.ask === null ? core.awaitingPause : core.ask === "Pause",
-      followedAt: nextStamp,
-      landingMs,
-      shortOfMs,
+      followedAt: nextStamp, landingMs, shortOfMs,
     },
     effects,
   }
