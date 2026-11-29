@@ -233,13 +233,13 @@ const settleLanding = (core: Core, next: Core, status: NativeStatus, ms: number)
 const takeStatus = (core: Core, status: NativeStatus, now: string): Outcome => {
   const ms = positionMs(status)
   const episode = listed(core, status.episodeId)
-  const awaitingPause = core.awaitingPause &&
-    !(status.episodeId === core.told?.episodeId && !status.playing && status.wantsPlay !== true)
+  const awaitingPause = core.awaitingPause && !(status.episodeId === core.told?.episodeId && !status.playing && status.wantsPlay !== true)
   const next = { ...core, status, wantsPlay: stillWantsPlay(core, status, episode), awaitingPause }
-  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId && !isPausedNativeMove(core, next, status, ms)) return settleLanding(core, next, status, ms)
+  const nativeMove = isPausedNativeMove(core, next, status, ms)
+  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId && !nativeMove) return settleLanding(core, next, status, ms)
   const step = track(core.tracker, { episodeId: status.episodeId, positionMs: ms, playing: status.playing, ended: status.ended })
-  const tracked = { ...next, tracker: step.tracker, landingMs: null }
-  return step.isSaved && status.episodeId ? stamp(tracked, status.episodeId, step.tracker.savedMs, now) : { core: tracked, effects: [] }
+  const tracked = { ...next, tracker: nativeMove ? { ...step.tracker, savedMs: ms } : step.tracker, landingMs: null }
+  return (step.isSaved || nativeMove) && status.episodeId ? stamp(tracked, status.episodeId, tracked.tracker.savedMs, now) : { core: tracked, effects: [] }
 }
 
 /**

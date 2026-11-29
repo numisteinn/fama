@@ -387,11 +387,12 @@ describe("the native calls of one event, in order", () => {
     device.send({ _tag: "Background" })
     expect(device.core.entries.e1?.positionMs).toBe(0)
     expect(device.sent.map((entry) => entry.positionMs)).toEqual([0])
-    // A lock-screen skip (+30 s) while paused is accepted and saved.
-    device.status({ position: 30.012, playing: false })
+    // A lock-screen seek (2.012 s, under the 5 s threshold) while paused is saved immediately without needing Background.
+    device.status({ position: 2.012, playing: false })
+    expect(device.core.entries.e1?.positionMs).toBe(2_012)
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 2_012])
     device.send({ _tag: "Background" })
-    expect(device.core.entries.e1?.positionMs).toBe(30_012)
-    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 30_012])
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 2_012])
   })
 
   test("a newer mark wins an old server response and goes out again on refresh", () => {
