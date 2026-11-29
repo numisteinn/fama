@@ -4,6 +4,7 @@ import { ActionSheetIOS, StyleSheet, Text, View } from "react-native"
 import { speed as speedLabel } from "../lib/format"
 import { useSettings } from "../lib/settings"
 import { colors, fonts, radius, space } from "../theme"
+import { VoicePicker } from "./VoicePicker"
 import { Icon, Tap } from "./ui"
 
 export const NARRATION_SPEEDS = [0.75, 1, 1.25, 1.5] as const
@@ -22,8 +23,6 @@ export function useVoices(): ReadonlyArray<Voice> {
   return voices
 }
 
-const voiceName = (voice: Voice) => `${voice.name} · ${voice.language}`
-
 function pick(options: ReadonlyArray<string>, onPick: (index: number) => void) {
   ActionSheetIOS.showActionSheetWithOptions(
     { options: [...options, "Cancel"], cancelButtonIndex: options.length, userInterfaceStyle: "dark" },
@@ -39,14 +38,9 @@ export function EpisodeOptions(props: {
   onSpeed: (speed: number) => void
 }) {
   const voices = useVoices()
-  const current = voices.find((voice) => voice.id === props.voice)
   return (
     <View style={styles.group}>
-      <Row
-        label="Voice"
-        value={current ? voiceName(current) : "Auto"}
-        onPress={() => pick(["Auto", ...voices.map(voiceName)], (index) => props.onVoice(index === 0 ? null : (voices[index - 1]?.id ?? null)))}
-      />
+      <VoicePicker voices={voices} selected={props.voice} onSelect={props.onVoice} onAuto={() => props.onVoice(null)} />
       <View style={styles.separator} />
       <Row
         label="Speed"
