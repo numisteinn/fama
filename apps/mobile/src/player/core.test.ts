@@ -395,6 +395,20 @@ describe("the native calls of one event, in order", () => {
     expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 2_012])
   })
 
+  test("a restore status from before a newer refresh never overwrites the newer progress", () => {
+    const device = phone({ e1: older })
+    device.library([ready])
+    device.send({ _tag: "Restore", episodeId: ready.id })
+    device.calls.length = 0
+    device.sent.length = 0
+    // Before the first native status arrives, a refresh brings a newer position of 500 ms.
+    device.library([{ ...ready, progress: at(500, "2026-11-23T11:30:00.000Z") }])
+    // The first paused status from the initial restore arrives at 10,000 ms.
+    device.status({ position: 10, playing: false })
+    expect(device.core.entries.e1).toEqual(at(500, "2026-11-23T11:30:00.000Z"))
+    expect(device.sent).toEqual([])
+  })
+
   test("a newer mark wins an old server response and goes out again on refresh", () => {
     const device = phone()
     device.library([ready])

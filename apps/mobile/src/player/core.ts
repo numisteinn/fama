@@ -219,7 +219,8 @@ const stillWantsPlay = (core: Core, status: NativeStatus, episode: Episode | und
   (status.playing || (status.ended && (status.wantsPlay ?? core.wantsPlay) && (episode === undefined || isActive(episode.job))))
 
 const isPausedNativeMove = (core: Core, next: Core, status: NativeStatus, ms: number): boolean =>
-  core.landingMs !== null && !core.awaitingPause && !next.awaitingPause && !status.playing &&
+  core.landingMs !== null && status.episodeId === core.tracker.episodeId && core.status.episodeId === status.episodeId &&
+  !core.awaitingPause && !next.awaitingPause && !status.playing &&
   Math.abs(positionMs(core.status) - core.landingMs) < 1_000 && Math.abs(ms - core.landingMs) >= 1_000
 
 const settleLanding = (core: Core, next: Core, status: NativeStatus, ms: number): Outcome => {
