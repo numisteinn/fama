@@ -1,11 +1,12 @@
 import type { Voice, VoiceRef } from "@fama/contracts"
-import { Component } from "@effect/ui"
-import { HtmlCommand } from "@effect/ui/html"
+import { Component, UiSchema } from "@effect/ui"
+import { Html, HtmlCommand } from "@effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Redacted } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
+import { vi } from "vitest"
 import { AppComponent } from "~/App"
 import { apiToken } from "~/core/api"
 import { LoadChapter, PauseAudio, PlayAudio } from "~/core/audio"
@@ -34,6 +35,7 @@ import {
   queuedArticle,
   runningHarbourDays,
   withEpisodes,
+  withPlayback,
 } from "~/fixture"
 import { AppMessage } from "~/message"
 import { StoredProgress } from "~/core/flags"
@@ -42,6 +44,8 @@ import { FILE_INPUT_ID } from "~/ui/refs"
 import { OpenFilePickerOnKey } from "~/view/addBar"
 import { sleepOptions } from "~/view/playerBar"
 import { SleepTimer, sleepBadge, sleepLabel } from "~/playback/sleepTimer"
+import { Playback } from "~/playback/model"
+import { VoicePicker, VoicePickerEvents } from "~/playback/voicePreview"
 import { required } from "../../../test/required.ts"
 
 const linkOrText = HtmlLocator.role("textbox", { name: "Link or text" })
@@ -280,6 +284,122 @@ describe("menus (Picker backed by @effect/ui-kit Menu)", () => {
       yield* play.click(HtmlLocator.role("menuitemradio", { name: "2 Evening" }))
       yield* play.expect(HtmlLocator.role("menu")).toBeAbsent()
       expect(play.root.emitted).toEqual([PickerEvents.Picked({ value: "1" })])
+    }),
+  )
+})
+
+describe("voice previews", () => {
+  const trigger = HtmlLocator.role("button", { name: "Voice: Auto" })
+  const playHeart = HtmlLocator.role("menuitemcheckbox", { name: "Preview Heart" })
+  const stopHeart = HtmlLocator.role("menuitemcheckbox", { name: "Stop preview of Heart" })
+  const picker = {
+    label: "Voice: Auto",
+    triggerText: "Auto",
+    triggerKind: "voice" as const,
+    triggerClass: "",
+    selectedValue: "",
+    items: [
+      { value: "", name: "Auto" },
+      { value: "kokoro:af_heart", name: "Heart", previewUrl: "/voice-previews/kokoro%3Aaf_heart?v=1" },
+      { value: "kokoro:af_sarah", name: "Sarah", previewUrl: null },
+    ],
+  }
+
+  it.effect("plays a preview with the menu open and stops it on toggle, Escape, or selection", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(VoicePicker, { origin: "", isMainPlaying: false, picker })
+        .pipe(Effect.provide(TestHost.layer()))
+      yield* play.click(trigger)
+      yield* play.expect(HtmlLocator.role("menuitemcheckbox", { name: /Preview (Auto|Sarah)/ })).toBeAbsent()
+      yield* play.click(playHeart)
+      yield* play.expect(stopHeart).toHaveAttribute("aria-checked", "true")
+      yield* play.expect(HtmlLocator.role("menuitemradio", { name: "Auto" })).toHaveAttribute("aria-checked", "true")
+      expect(play.root.emitted).toEqual([VoicePickerEvents.RequestedPauseMainPlayback()])
+      yield* play.click(stopHeart)
+      yield* play.expect(playHeart).toHaveAttribute("aria-checked", "false")
+
+      yield* play.keydown(playHeart, "Enter")
+      yield* play.expect(stopHeart).toExist()
+      yield* play.keydown(stopHeart, "Escape")
+      yield* play.expect(HtmlLocator.role("menu")).toBeAbsent()
+      yield* play.click(trigger)
+      yield* play.expect(playHeart).toExist()
+      yield* play.click(playHeart)
+      yield* play.click(HtmlLocator.role("menuitemradio", { name: "Sarah" }))
+      yield* play.expect(HtmlLocator.role("menu")).toBeAbsent()
+      expect(play.root.emitted.at(-1)).toEqual(VoicePickerEvents.Picked({ value: "kokoro:af_sarah" }))
+      yield* play.click(trigger)
+      yield* play.expect(playHeart).toExist()
+    }),
+  )
+
+  it.effect("stops the detached audio when Episode playback starts or the picker unmounts", () =>
+    Effect.gen(function* () {
+      const audio = yield* Effect.acquireRelease(
+        Effect.sync(() => vi.spyOn(HTMLMediaElement.prototype, "play")),
+        (spy) => Effect.sync(() => { spy.mockRestore() }),
+      )
+      const clipAt = (index: number) => {
+        const clip = audio.mock.contexts[index]
+        if (!(clip instanceof HTMLMediaElement)) throw new Error(`Expected audio clip ${index}`)
+        return clip
+      }
+      const HostMessage = UiSchema.TaggedEnum({ Played: {}, Paused: {}, Unmounted: {} })
+      const Host = Html.component({
+        name: "VoicePickerHost",
+        props: Schema.Null,
+        model: Schema.Literals(["paused", "playing", "unmounted"]),
+        message: HostMessage,
+      }).make({
+        init: () => "paused",
+        update: { Played: () => "playing", Paused: () => "paused", Unmounted: () => "unmounted" },
+        view: (h, state) => h.div.children(state !== "unmounted" && VoicePicker(h, {
+          props: { origin: "https://fama.example", isMainPlaying: state === "playing", picker },
+          onEmit: () => undefined,
+        })),
+      })
+      const play = yield* HtmlPlay.make(Host, null).pipe(Effect.provide(TestHost.layer()))
+      yield* play.click(trigger)
+      yield* play.click(playHeart)
+      const first = clipAt(0)
+      expect(first.paused).toBe(false)
+      play.root.send(HostMessage.Played())
+      yield* play.expect(playHeart).toExist()
+      expect(first.paused).toBe(true)
+
+      play.root.send(HostMessage.Paused())
+      yield* play.click(playHeart)
+      const second = clipAt(1)
+      second.dispatchEvent(new Event("ended"))
+      yield* play.expect(playHeart).toExist()
+
+      yield* play.click(playHeart)
+      const third = clipAt(2)
+      expect(third.paused).toBe(false)
+      play.root.send(HostMessage.Unmounted())
+      yield* play.expect(trigger).toBeAbsent()
+      expect(third.paused).toBe(true)
+    }),
+  )
+
+  it.effect("the Add bar pauses the Episode and saves its position when a preview starts", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(AppComponent, defaultFlags())
+      s.given(withPlayback(withEpisodes(baseModel(), [harbourDays]), Playback.Loaded({
+        episodeId: harbourDays.id,
+        chapter: 0,
+        url: required(harbourDays.chapters[0]).url,
+        offsetMs: 2000,
+        isPlaying: true,
+        isWaiting: false,
+      })))
+        .expectMount(OpenFilePickerOnKey())
+        .childEmit(VoicePicker, "voice:", VoicePickerEvents.RequestedPauseMainPlayback())
+        .expectExact(SaveProgress.make({ episodeId: harbourDays.id, positionMs: 2000 }), PauseAudio)
+        .resolve(PauseAudio, Component.noop)
+        .resolve(SaveProgress, AppMessage.SavedProgress({ episodeId: harbourDays.id, progress: progressAt(2000) }))
+        .resolve(PushProgress, AppMessage.FailedPushProgress({ episodeId: harbourDays.id }))
+        .expect(HtmlLocator.role("button", { name: "Play Harbour Days" })).toExist()
     }),
   )
 })

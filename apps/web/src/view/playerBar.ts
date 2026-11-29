@@ -93,9 +93,8 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
                   items: rateOptions,
                   side: "top",
                 },
-                onEmit: {
-                  Picked: ({ value }) => emit(PlayerBarEvents.PickedPlaybackSpeed({ value })),
-                },
+                onEmit: (event) =>
+                  event._tag === "Picked" ? emit(PlayerBarEvents.PickedPlaybackSpeed({ value: event.value })) : undefined,
               }),
               h.div.class("flex items-center gap-1 sm:hidden").children(
                 ...skipButtons(h, [], props.skipBackMs, props.skipForwardMs, emit),
@@ -125,9 +124,8 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
                       side: "top",
                       align: "end",
                     },
-                    onEmit: {
-                      Picked: ({ value }) => emit(PlayerBarEvents.PickedChapter({ value })),
-                    },
+                    onEmit: (event) =>
+                      event._tag === "Picked" ? emit(PlayerBarEvents.PickedChapter({ value: event.value })) : undefined,
                   }),
                 episode.bookUrl &&
                   h.a
@@ -170,9 +168,8 @@ const sleepPicker = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: PlayerBar
       side: "top",
       align: "end",
     },
-    onEmit: {
-      Picked: ({ value }) => emit(PlayerBarEvents.PickedSleep({ value, nowMs: Date.now() })),
-    },
+    onEmit: (event) =>
+      event._tag === "Picked" ? emit(PlayerBarEvents.PickedSleep({ value: event.value, nowMs: Date.now() })) : undefined,
   })
 }
 

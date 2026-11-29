@@ -9,6 +9,7 @@ export const PickerOption = Schema.Struct({
   name: Schema.String,
   number: Schema.optional(Schema.Number),
   group: Schema.optional(Schema.String),
+  previewUrl: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type PickerOption = typeof PickerOption.Type
 
@@ -19,6 +20,8 @@ export const PickerProps = Schema.Struct({
   triggerClass: Schema.String,
   selectedValue: Schema.NullOr(Schema.String),
   items: Schema.Array(PickerOption),
+  disabled: Schema.optional(Schema.Boolean),
+  previewingValue: Schema.optional(Schema.String),
   side: Schema.optional(Schema.Literals(["top", "bottom"])),
   align: Schema.optional(Schema.Literals(["start", "end"])),
 })
@@ -38,6 +41,8 @@ export type PickerMessage = typeof PickerMessage.Type
 
 export const PickerEvents = UiSchema.TaggedEnum({
   Picked: { value: Schema.String },
+  Closed: {},
+  ToggledPreview: { value: Schema.String },
 })
 export type PickerEvents = typeof PickerEvents.Type
 
@@ -46,6 +51,14 @@ const POPUP_CLASS =
 const ITEM_CLASS =
   "relative flex h-8 cursor-default items-center gap-2 rounded-lg pr-8 pl-2.5 outline-none select-none hover:bg-accent data-[highlighted]:bg-accent"
 const HEADING_CLASS = "px-2.5 pt-2 pb-1 text-xs text-muted-foreground first:pt-1"
+const PREVIEW_CLASS =
+  "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground data-[highlighted]:bg-accent data-[checked]:text-foreground"
+
+const previewKey = (item: PickerOption) =>
+  item.previewUrl === null || item.previewUrl === undefined ? undefined : `preview/${item.value}`
+
+const previewLabel = (item: PickerOption, active: boolean) =>
+  active ? `Stop preview of ${item.name}` : `Preview ${item.name}`
 
 export const pickerOptionText = (item: PickerOption): string =>
   item.number === undefined ? item.name : `${item.number} ${item.name}`
@@ -79,15 +92,22 @@ export const Picker = Html.component({
   init: () => ({ open: false }),
   update: {
     RequestedOpenMenu: ($) => $.evolve({ open: true }),
-    RequestedCloseMenu: ($) => $.evolve({ open: false }),
-    PickedMenuItem: ($, { value }) =>
-      $.evolve({ open: false }).emit(PickerEvents.Picked({ value })),
+    RequestedCloseMenu: ($) =>
+      $.model.open ? $.evolve({ open: false }).emit(PickerEvents.Closed()) : $.model,
+    PickedMenuItem: ($, { value }) => {
+      const preview = $.props.items.find((item) => previewKey(item) === value)
+      return preview
+        ? $.emit(PickerEvents.ToggledPreview({ value: preview.value }))
+        : $.evolve({ open: false }).emit(PickerEvents.Picked({ value }))
+    },
   },
   view: (h, model) => {
-    const menuItems = h.props.items.map((item) => ({
-      value: item.value,
-      label: pickerOptionText(item),
-    }))
+    const isPreviewing = (item: PickerOption) => h.props.previewingValue === item.value
+    const menuItems = h.props.items.flatMap((item) => {
+      const option = { value: item.value, label: pickerOptionText(item) }
+      const preview = previewKey(item)
+      return preview === undefined ? [option] : [option, { value: preview, label: "" }]
+    })
     const sections = groupOptions(h.props.items)
     const triggerContent = () => {
       switch (h.props.triggerKind) {
@@ -110,6 +130,7 @@ export const Picker = Html.component({
     return Menu(h, {
       props: {
         open: model.open,
+        disabled: h.props.disabled ?? false,
         items: menuItems,
         side: h.props.side ?? "bottom",
         align: h.props.align ?? "start",
@@ -126,10 +147,10 @@ export const Picker = Html.component({
         Settled: () => undefined,
       },
       view: (menu) => {
-        const renderItem = (item: PickerOption) =>
-          menu
+        const renderItem = (item: PickerOption) => {
+          const radio = menu
             .radioItem({
-              element: h.div.class(ITEM_CLASS),
+              element: h.div.class(`${ITEM_CLASS} min-w-0 flex-1`),
               value: item.value,
               closeOnClick: true,
             })
@@ -147,6 +168,21 @@ export const Picker = Html.component({
                 .radioItemIndicator({ element: h.span.class("absolute right-2.5"), value: item.value })
                 ?.children(Icon.check(h, "size-3.5")),
             )
+          const preview = previewKey(item)
+          if (preview === undefined) return radio
+          const active = isPreviewing(item)
+          // The two actions are siblings so a preview event cannot select the radio item.
+          return h.div.key(item.value).attrs({ role: "presentation" }).class("flex items-center gap-0.5").children(
+            radio,
+            menu.checkboxItem({
+              value: preview,
+              checked: active,
+              element: h.div.attr("aria-label", previewLabel(item, active)).class(PREVIEW_CLASS),
+            }).children(active
+              ? h.span.attr("aria-hidden", "true").class("size-2.5 rounded-xs bg-current")
+              : Icon.play(h, "size-3.5")),
+          )
+        }
 
         return h.span.class("contents").children(
           menu

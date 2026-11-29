@@ -52,7 +52,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Review on iPhone](./review-ios.md) covers chapter selection, text edits and Start from the Library.
 - [Sleep timer on the web](./sleep-timer-web.md) checks countdown presets, the fade, and the pause at a Chapter boundary.
 - [Stored Document](./stored-document.md): the worker extracts a source one time, the API stores the Document, and a retry narrates from the stored Document.
-- [Voice previews](./voice-previews.md) checks catalog registration, the Worker preview command and public audio.
+- [Voice previews](./voice-previews.md) checks the web Voice pickers, catalog registration, the Worker preview command and public audio.
 - [Voice Samples](./voice-samples.md): request, play, and compare Voice Sample clips from the first paragraph of a stored Document in web Review or via the API.
 - [Web reader](./web-reader.md) follows the current Segment and seeks when the listener clicks the text.
 - [Worker makes an episode](./worker-episode.md): the job moves from Queued through Running to Ready, chapters appear while it runs, and failures show a plain reason with Retry.
