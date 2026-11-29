@@ -23,6 +23,7 @@ import { sampleRoutes } from "./routes/sample.ts"
 import { timingRoutes } from "./routes/timing.ts"
 import { transcriptRoutes } from "./routes/transcript.ts"
 import { provisionalTitle, uploadRoutes } from "./routes/upload.ts"
+import { voicePreviewRoutes } from "./routes/voice-preview.ts"
 import { SampleRepo } from "./sample-repo.ts"
 import { Wake } from "./wake.ts"
 
@@ -118,15 +119,6 @@ const clientRoutes = HttpRouter.addAll([
         const { id } = yield* HttpRouter.schemaPathParams(IdParams)
         const body = yield* HttpServerRequest.schemaBodyJson(EpisodeProgress)
         return json(yield* (yield* EpisodeRepo).putProgress(userId, id, body))
-      }),
-    ),
-  ),
-  HttpRouter.route(
-    "GET",
-    "/api/voices",
-    api(() =>
-      Effect.gen(function* () {
-        return json({ voices: yield* (yield* EpisodeRepo).voices })
       }),
     ),
   ),
@@ -254,6 +246,7 @@ export const routes = Layer.mergeAll(
   timingRoutes,
   transcriptRoutes,
   uploadRoutes,
+  voicePreviewRoutes,
   HttpRouter.addAll([notFound]),
   HttpRouter.cors({
     allowedHeaders: ["authorization", "content-type", "range"],
