@@ -2,18 +2,15 @@ import { Subscription } from "@effect/ui"
 import { Duration, Effect, Option, Queue, Stream } from "effect"
 import { AudioPlayer } from "~/core/audio"
 import { SETTING_KEYS, storedSettings } from "~/core/flags"
+import { globalKeyMessage, playerKeyMessage } from "~/keyboardShortcuts"
 import { AppMessage } from "~/message"
 import { type AppModel, current, episodes, isWorking } from "~/model"
 import { FamaConnection } from "~/core/services"
-import { chapterStartMs, totalMs } from "~/core/timeline"
+import { chapterStartMs, hasText, totalMs } from "~/core/timeline"
 import { SKIP_BACK_MS, SKIP_FORWARD_MS } from "~/playback/model"
 import { FADE_MS, SLEEP_FADE_TICK_MS, SLEEP_TICK_MS } from "~/playback/sleepTimer"
 
 const POLL_MS = 2000
-
-/** Focused controls keep their own keys. */
-const INTERACTIVE =
-  "input, textarea, select, [contenteditable], button, a, [role=button], [role=slider], [role^=menuitem], [role=menu]"
 
 const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false
 
@@ -135,6 +132,21 @@ export const sleepTickMs = (model: AppModel): number => {
 /** The Message for a `storage` event with `key`. A `null` key is a clear. Other keys, such as positions, are ignored. */
 export const storageEventMessage = (key: string | null): Option.Option<AppMessage> =>
   key === null || SETTING_KEYS.includes(key) ? Option.some(AppMessage.ChangedStoredSettings(storedSettings())) : Option.none()
+
+const keyboardSubscriptions = (model: AppModel, loaded: ReturnType<typeof current>) => {
+  if (typeof window === "undefined" || model.isSettingsOpen) return []
+  const canPlay = !model.isShortcutsOpen && Option.isSome(loaded)
+  const canRead = canPlay && hasText(loaded.value.episode)
+  const canSearch = model.screen._tag === "Library" && Option.isNone(model.maybeReaderEpisodeId) && !model.isShortcutsOpen
+  return [
+    Subscription.make(
+      "app/globalKeys",
+      [canRead, canSearch] as const,
+      ([read, search]) => fromDomEvent(window, "keydown", (event) => globalKeyMessage(event, { canRead: read, canSearch: search })),
+    ),
+    canPlay && Subscription.make("app/playerKeys", fromDomEvent(window, "keydown", playerKeyMessage)),
+  ] as const
+}
 
 export const appSubscriptions = ({
   model,
@@ -277,29 +289,7 @@ export const appSubscriptions = ({
           ),
       ),
 
-    /** Space toggles, arrows skip. Focused controls keep their own keys. */
-    typeof window !== "undefined" &&
-      isLoaded(model) &&
-      Subscription.make(
-        "app/playerKeys",
-        fromDomEvent<AppMessage>(window, "keydown", (event) => {
-          if (!(event instanceof KeyboardEvent)) return Option.none()
-          if (event.metaKey || event.ctrlKey || event.altKey) return Option.none()
-          const target = event.target instanceof Element ? event.target : null
-          if (target?.closest(INTERACTIVE)) return Option.none()
-          const shortcut =
-            event.key === " "
-              ? "Toggle"
-              : event.key === "ArrowLeft"
-                ? "Back"
-                : event.key === "ArrowRight"
-                  ? "Forward"
-                  : null
-          if (!shortcut) return Option.none()
-          event.preventDefault()
-          return Option.some(AppMessage.PressedPlayerShortcut({ shortcut }))
-        }),
-      ),
+    ...keyboardSubscriptions(model, loaded),
 
     /** Lock screen and OS media keys: title and artwork. */
     Subscription.make("app/mediaMetadata", mediaMetaDeps, ([title, chapterTitle, author, artworkUrl]) =>

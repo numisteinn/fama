@@ -8,6 +8,7 @@ import { type SleepTimer, SLEEP_PRESET_MINUTES, sleepBadge, sleepChoiceValue, sl
 import { Picker, type PickerOption } from "~/ui/Picker"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
+import { ScrubberOverlay } from "~/view/scrubberOverlay"
 
 /** The slice of the loaded playback the bar renders. */
 export interface PlayerBarPlayback {
@@ -244,7 +245,7 @@ const scrubber = <M>(
     .class("col-span-2 flex w-full items-center gap-3 text-xs text-muted-foreground tabular-nums sm:col-span-1")
     .children(
       h.span.class("w-12 text-right").children(formatClock(shownMs)),
-      h.div.attrs({ role: "group", "aria-label": "Position" }).class("flex-1").children(
+      h.div.attrs({ role: "group", "aria-label": "Position" }).class("relative min-w-0 flex-1").children(
         h.input
           .attrs({
             type: "range",
@@ -259,6 +260,7 @@ const scrubber = <M>(
           .on("change", ({ value: next }) => emit(PlayerBarEvents.CommittedScrub({ value: next })))
           .class("scrubber")
           .style({ "--fill": `${(value / max) * 100}%` }),
+        ScrubberOverlay(h, { key: episode.id, props: { chapters: episode.chapters } }),
       ),
       h.span.class("w-12").children(formatClock(durationMs)),
     )

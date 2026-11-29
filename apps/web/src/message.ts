@@ -44,6 +44,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   PickedVoice: { value: Schema.String },
   PickedVoiceSpeed: { value: Schema.String },
   PickedPlaybackSpeed: { value: Schema.String },
+  SteppedPlaybackSpeed: { direction: Schema.Literals(["Down", "Up"]) },
   PickedChapter: { value: Schema.String },
   PickedSleep: { value: Schema.String, nowMs: Schema.Number },
 
@@ -94,6 +95,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   // Settings (child events from `SettingsDialog`)
   RequestedOpenSettings: {},
   RequestedCloseSettings: {},
+  ClosedShortcuts: {},
+  ToggledShortcuts: {},
   SavedSettings: { connection: Connection },
   ChangedStoredSettings: {
     connection: Connection,

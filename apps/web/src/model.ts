@@ -80,6 +80,7 @@ export const AppModel = Schema.Struct({
   rowErrors: Schema.Record(Schema.String, Schema.String),
 
   isSettingsOpen: Schema.Boolean,
+  isShortcutsOpen: Schema.Boolean,
   settingsOpens: Schema.Number,
   screen: Screen,
   screenOpens: Schema.Number,
