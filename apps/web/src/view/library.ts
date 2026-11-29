@@ -1,13 +1,16 @@
-import { EpisodeId, type Episode, type JobState } from "@fama/contracts"
+import { EpisodeId, type Episode, type EpisodeProgress, type JobState } from "@fama/contracts"
 import { UiSchema } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { type ApiFailure } from "~/core/api"
-import { totalMs } from "~/core/timeline"
+import { filterLibrary, type LibraryQuery } from "~/core/libraryFilter"
+import { LibraryAction, type LibraryEdit } from "~/core/libraryOrganizeState"
+import { hasText, totalMs } from "~/core/timeline"
 import { formatDuration } from "~/lib/format"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
 import { DeleteConfirmRef } from "~/ui/refs"
+import { EpisodeActions, LibraryControls, editEpisodeForm } from "~/view/libraryControls"
 
 /** What the library list needs, computed by the App. */
 export interface LibraryProps {
@@ -18,6 +21,11 @@ export interface LibraryProps {
   readonly rowErrors: Record<string, string>
   readonly armedDeletes: ReadonlyArray<EpisodeId>
   readonly origin: string
+  readonly query: LibraryQuery
+  readonly localProgress: Readonly<Record<string, EpisodeProgress>>
+  readonly edit: typeof LibraryEdit.Type | null
+  readonly writes: Readonly<Record<string, "metadata" | "progress">>
+  readonly stamping: Readonly<Record<string, number>>
 }
 
 export const LibraryEvents = UiSchema.TaggedEnum({
@@ -28,6 +36,8 @@ export const LibraryEvents = UiSchema.TaggedEnum({
   Retried: { episodeId: EpisodeId },
   ArmedDelete: { episodeId: EpisodeId },
   ConfirmedDelete: { episodeId: EpisodeId },
+  ToggledReader: {},
+  Organize: { action: LibraryAction },
 })
 export type LibraryEvents = typeof LibraryEvents.Type
 
@@ -57,31 +67,128 @@ export const Library = <M>(props: LibraryProps, h: Html.H<M>, emit: (e: LibraryE
                 .children("Try again"),
             ),
       }),
-    onSome: (list) =>
-      list.length === 0
-        ? h.img
-            .attrs({ src: "/pan-sleeping.png", alt: "", draggable: "false" })
-            .class("mx-auto mt-16 size-40 select-none")
-        : h.ul.class("-mx-2 flex flex-col").children(...list.map((episode) => row(props, episode, h, emit))),
+    onSome: (list) => {
+      const { rows, counts } = filterLibrary(list, props.localProgress, props.query)
+      return h.section.attr("aria-label", "Library").children(
+        LibraryControls(props.query, counts, h, (action) => emit(LibraryEvents.Organize({ action }))),
+        rows.length === 0 ? emptyLibrary(props.query, list.length, h)
+          : h.ul.class("-mx-2 flex flex-col").children(...rows.map((item) => row(props, item, h, emit))),
+      )
+    },
   })
 
-const row = <M>(props: LibraryProps, episode: Episode, h: Html.H<M>, emit: (e: LibraryEvents) => M) => {
+const emptyCopy = {
+  Inbox: "Inbox is empty",
+  Listening: "Nothing in progress",
+  Finished: "Nothing finished",
+  Archived: "Nothing archived",
+}
+
+const emptyLibrary = <M>(query: LibraryQuery, size: number, h: Html.H<M>) =>
+  h.div.class("flex flex-col items-center gap-3 py-10 text-sm text-muted-foreground").children(
+    size === 0 && query.filter === "Inbox" && query.search.trim() === "" &&
+      h.img.attrs({ src: "/pan-sleeping.png", alt: "", draggable: "false" }).class("size-40 select-none"),
+    h.p.attr("role", "status").children(query.search.trim() ? "No matching episodes" : emptyCopy[query.filter]),
+  )
+
+type LibraryRow = ReturnType<typeof filterLibrary>["rows"][number]
+
+const rowActions = <M>(props: LibraryProps, item: LibraryRow, h: Html.H<M>, emit: (e: LibraryEvents) => M) => {
+  const { episode, progress } = item
+  const { id, title } = episode
+  const actions = [
+    { value: "edit", label: "Edit title and author", disabled: false },
+    { value: "archive", label: episode.archivedAt === null ? "Archive" : "Unarchive", disabled: false },
+  ]
+  if (progress.canMark) actions.push({
+    value: "mark",
+    label: progress.played ? "Mark unplayed" : "Mark played",
+    disabled: props.stamping[id] !== undefined,
+  })
+  if (Option.contains(props.currentEpisodeId, id) && hasText(episode)) {
+    actions.push({ value: "reader", label: "Read-along", disabled: false })
+  }
+  const organize = (action: LibraryAction) => emit(LibraryEvents.Organize({ action }))
+  return EpisodeActions(h, {
+    key: id,
+    props: { title, busy: props.writes[id] !== undefined, items: actions },
+    onEmit: {
+      Picked: ({ value }) => {
+        switch (value) {
+          case "edit": return organize(LibraryAction.Edit({ episodeId: id }))
+          case "archive": return organize(LibraryAction.Archive({ episodeId: id }))
+          case "mark": return organize(LibraryAction.Mark({ episodeId: id }))
+          case "reader": return emit(LibraryEvents.ToggledReader())
+          default: return undefined
+        }
+      },
+    },
+  })
+}
+
+const listeningProgress = <M>({ label, fraction, played }: LibraryRow["progress"], h: Html.H<M>) =>
+  label === null ? null : h.span.class("mt-1 flex max-w-52 items-center gap-2 text-xs text-muted-foreground").children(
+    !played && h.span.attr("aria-hidden", "true").class("h-0.5 w-12 shrink-0 rounded-full bg-faint sm:w-20").children(
+      h.span.class("block h-full origin-left rounded-full bg-muted-foreground").style({ transform: `scaleX(${fraction})` }),
+    ),
+    h.span.class("whitespace-nowrap").children(label),
+  )
+
+const narrationActions = <M>(episode: Episode, h: Html.H<M>, emit: (e: LibraryEvents) => M) => [
+  (episode.job._tag === "Ready" || episode.job._tag === "Failed") &&
+    h.button
+      .attrs({
+        type: "button",
+        "aria-label": `Narrate again ${episode.title}`,
+        title: "Narrate again",
+      })
+      .on("click", emit(LibraryEvents.OpenedNarrateAgain({ episodeId: episode.id })))
+      .class(
+        buttonClass(
+          { size: "icon-sm" },
+          "relative opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
+        ),
+      )
+      .children(Icon.pencil(h)),
+  episode.job._tag === "Failed" &&
+    h.button
+      .attr("type", "button")
+      .on("click", emit(LibraryEvents.Retried({ episodeId: episode.id })))
+      .class(buttonClass({ variant: "outline", size: "sm" }, "relative"))
+      .children(Icon.rotateCw(h), "Retry"),
+]
+
+const rowTitle = <M>(item: LibraryRow, h: Html.H<M>) => {
+  const { episode, progress } = item
+  return h.span.class("min-w-0 flex-1").children(
+    h.span.class("block truncate text-[15px] leading-snug").children(episode.title),
+    episode.author !== null && h.span.class("block truncate text-[13px] text-muted-foreground").children(episode.author),
+    listeningProgress(progress, h),
+    episode.job._tag === "Failed" && h.span.class("block truncate text-[13px] text-destructive").children(episode.job.reason),
+  )
+}
+
+const row = <M>(props: LibraryProps, item: LibraryRow, h: Html.H<M>, emit: (e: LibraryEvents) => M) => {
+  const { episode } = item
+  const rowError = props.rowErrors[episode.id]
+  if (props.edit?.episodeId === episode.id) {
+    return h.li.key(episode.id).class("px-2 py-1").children(
+      editEpisodeForm(props.edit, rowError, props.writes[episode.id] !== undefined, h,
+        (action) => emit(LibraryEvents.Organize({ action }))),
+    )
+  }
   const isCurrent = Option.contains(props.currentEpisodeId, episode.id)
   const isPlaying = isCurrent && props.isCurrentPlaying
   const isPlayable = episode.chapters.length > 0
   const isReview = episode.job._tag === "Review"
   const isActionable = isPlayable || isReview
-  const maybeRowError = Option.fromNullishOr(props.rowErrors[episode.id])
-  const maybeErrorText = Option.orElse(maybeRowError, () =>
-    episode.job._tag === "Failed" ? Option.some(episode.job.reason) : Option.none(),
-  )
   const isArmed = props.armedDeletes.includes(episode.id)
 
   return h.li
     .key(episode.id)
     .class(
       cx(
-        "group relative flex min-h-14 items-center gap-3 rounded-xl px-2 py-2 transition-colors duration-150",
+        "group relative flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl sm:gap-x-3 px-2 py-2 transition-colors duration-150",
         isActionable && "hover:bg-accent",
         isCurrent && "bg-accent",
       ),
@@ -96,7 +203,7 @@ const row = <M>(props: LibraryProps, episode: Episode, h: Html.H<M>, emit: (e: L
               ? `Pause ${episode.title}`
               : `Play ${episode.title}`,
         })
-        .disabled(!isActionable)
+        .disabled(!isActionable || props.writes[episode.id] === "progress")
         .on(
           "click",
           isReview
@@ -108,44 +215,16 @@ const row = <M>(props: LibraryProps, episode: Episode, h: Html.H<M>, emit: (e: L
         )
         .children(
           artwork(props, episode, isCurrent, isPlaying, h),
-          h.span.class("min-w-0 flex-1").children(
-            h.span.class("block truncate text-[15px] leading-snug").children(episode.title),
-            Option.match(maybeErrorText, {
-              onNone: () => null,
-              onSome: (text) =>
-                h.span
-                  .attr("title", Option.getOrUndefined(maybeRowError))
-                  .class("block truncate text-[13px] text-destructive")
-                  .children(text),
-            }),
-          ),
+          rowTitle(item, h),
         ),
-      jobStatus(episode, h),
-      (episode.job._tag === "Ready" || episode.job._tag === "Failed") &&
-        h.button
-          .attrs({
-            type: "button",
-            "aria-label": `Narrate again ${episode.title}`,
-            title: "Narrate again",
-          })
-          .on("click", emit(LibraryEvents.OpenedNarrateAgain({ episodeId: episode.id })))
-          .class(
-            buttonClass(
-              { size: "icon-sm" },
-              "relative opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100",
-            ),
-          )
-          .children(Icon.pencil(h)),
-      episode.job._tag === "Failed" &&
-        h.button
-          .attr("type", "button")
-          .on("click", emit(LibraryEvents.Retried({ episodeId: episode.id })))
-          .class(buttonClass({ variant: "outline", size: "sm" }, "relative"))
-          .children(Icon.rotateCw(h), "Retry"),
+      (episode.job._tag !== "Ready" || item.progress.label === null) && jobStatus(episode, h),
+      ...narrationActions(episode, h, emit),
+      rowActions(props, item, h, emit),
       isArmed
         ? h.button
             .ref(DeleteConfirmRef.at(episode.id))
             .attr("type", "button")
+            .disabled(props.writes[episode.id] !== undefined)
             .on("click", emit(LibraryEvents.ConfirmedDelete({ episodeId: episode.id })))
             .class(buttonClass({ variant: "destructive", size: "sm" }, "relative"))
             .children("Delete")
@@ -159,6 +238,8 @@ const row = <M>(props: LibraryProps, episode: Episode, h: Html.H<M>, emit: (e: L
               ),
             )
             .children(Icon.trash(h)),
+      rowError !== undefined && h.span.attrs({ role: "alert", title: rowError })
+        .class("w-full pl-[3.25rem] text-[13px] text-destructive").children(rowError),
     )
 }
 

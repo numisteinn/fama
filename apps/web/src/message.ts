@@ -3,6 +3,7 @@ import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
 import { StoredProgress } from "~/core/flags"
+import { LibraryAction, LibraryWrite } from "~/core/libraryOrganizeState"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
 import { PlayerShortcut } from "~/playback/model"
 
@@ -13,6 +14,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     request: Schema.Number,
     episodes: Schema.Array(Episode),
   },
+  LibraryAction: { action: LibraryAction },
+  LibraryWriteCompleted: { generation: Schema.Number, result: LibraryWrite },
   FailedFetchEpisodes: { generation: Schema.Number, request: Schema.Number, failure: ApiFailure },
   SucceededFetchVoices: { generation: Schema.Number, voices: Schema.Array(Voice) },
   FailedFetchVoices: {},

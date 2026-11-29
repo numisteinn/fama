@@ -1,4 +1,4 @@
-import type { Episode } from "@fama/contracts"
+import { type Episode, type EpisodeId, type EpisodeProgress, mergeProgress } from "@fama/contracts"
 import { Option } from "effect"
 import { FetchEpisodes } from "~/command"
 import { type AppModel, episodes } from "~/model"
@@ -47,3 +47,13 @@ export const withEpisodes =
       },
     }
   }
+
+/** A late progress reply can describe a position the server has already replaced. */
+export const setServerProgress = (episodeId: EpisodeId, progress: EpisodeProgress): Step => (model) => ({
+  model: {
+    ...model,
+    maybeEpisodes: Option.map(model.maybeEpisodes, (list) =>
+      list.map((item) => item.id === episodeId ? { ...item, progress: mergeProgress(item.progress, progress).progress } : item),
+    ),
+  },
+})

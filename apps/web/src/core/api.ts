@@ -1,3 +1,4 @@
+import { EpisodeProgress, type EpisodeId } from "@fama/contracts"
 import { Effect, Redacted, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 
@@ -38,7 +39,7 @@ export function messageFor(status: number, body: string): string {
   return body.trim() || `Request failed (${status})`
 }
 
-type Method = "GET" | "POST" | "PUT" | "DELETE"
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 /**
  * Sends a request to the Fama API. Fails with an `ApiFailure` the user can read. `isKeepalive` lets the request
@@ -86,3 +87,11 @@ export const sendJson = <S extends Schema.Decoder<unknown>>(
   )
 
 export const episodePath = (id: string) => `/api/episodes/${encodeURIComponent(id)}`
+
+const encodeProgress = Schema.encodeSync(EpisodeProgress)
+
+export const putProgress = (connection: Connection, episodeId: EpisodeId, progress: EpisodeProgress) =>
+  sendJson(EpisodeProgress, connection, "PUT", `${episodePath(episodeId)}/progress`, {
+    withBody: (request) => HttpClientRequest.bodyJsonUnsafe(request, encodeProgress(progress)),
+    isKeepalive: true,
+  })

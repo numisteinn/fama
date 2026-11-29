@@ -3,6 +3,8 @@ import { UiSchema } from "@effect/ui"
 import { Option, Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
 import { BatchFile, hasAttached } from "~/core/batch"
+import { LibraryQuery } from "~/core/libraryFilter"
+import { LibraryEdit } from "~/core/libraryOrganizeState"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
 import { PlaybackState, currentPlayback } from "~/playback/model"
 import { SleepTimer } from "~/playback/sleepTimer"
@@ -54,6 +56,10 @@ const NarrateAgainSubmitState = Schema.Struct({
 export const AppModel = Schema.Struct({
   connection: Connection,
   connectionGeneration: Schema.Number,
+  libraryQuery: LibraryQuery,
+  libraryEdit: Schema.NullOr(LibraryEdit),
+  libraryWrites: Schema.Record(Schema.String, Schema.Literals(["metadata", "progress"])),
+  libraryRequestsBeforeWrite: Schema.Number,
   libraryRequests: Schema.Number,
   libraryRequestsInFlight: Schema.Array(Schema.Number),
   maybeEpisodes: Schema.Option(Schema.Array(Episode)),
