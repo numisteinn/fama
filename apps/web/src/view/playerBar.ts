@@ -4,6 +4,7 @@ import type { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { SCRUB_STEP_MS, chapterStartMs, scrubMaxMs, totalMs } from "~/core/timeline"
 import { formatClock, formatRate } from "~/lib/format"
+import { type SleepTimer, SLEEP_PRESET_MINUTES, sleepBadge, sleepChoiceValue, sleepLabel } from "~/playback/sleepTimer"
 import { Picker, type PickerOption } from "~/ui/Picker"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
@@ -28,12 +29,15 @@ export interface PlayerBarProps {
   readonly isPending: boolean
   readonly hasText: boolean
   readonly maybeScrubMs: Option.Option<number>
+  readonly sleep: SleepTimer
+  readonly sleepAtMs: number
   readonly origin: string
 }
 
 export const PlayerBarEvents = UiSchema.TaggedEnum({
   PickedPlaybackSpeed: { value: Schema.String },
   PickedChapter: { value: Schema.String },
+  PickedSleep: { value: Schema.String, nowMs: Schema.Number },
   ToggledReader: {},
   ClickedPlayPause: {},
   ClickedSkip: { deltaMs: Schema.Number },
@@ -76,9 +80,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
             scrubber(props, playback, episode, h, emit),
           ),
           h.div
-            .class(
-              "col-span-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1 sm:col-span-1 sm:flex sm:justify-end",
-            )
+            .class("col-span-2 flex flex-wrap items-center justify-between gap-1 sm:col-span-1 sm:flex-nowrap sm:justify-end")
             .children(
               Picker(h, {
                 key: "playback-speed",
@@ -86,7 +88,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
                   label: `Playback speed: ${formatRate(props.rate)}`,
                   triggerText: formatRate(props.rate),
                   triggerKind: "playbackSpeed",
-                  triggerClass: buttonClass({ size: "sm" }, "w-14 justify-self-start tabular-nums"),
+                  triggerClass: buttonClass({ size: "sm" }, "w-14 tabular-nums"),
                   selectedValue: String(props.rate),
                   items: rateOptions,
                   side: "top",
@@ -109,6 +111,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
                     .on("click", emit(PlayerBarEvents.ToggledReader()))
                     .class(buttonClass({ size: "icon-sm" }, cx(props.isReaderOpen && "bg-accent text-foreground")))
                     .children(Icon.bookOpenText(h)),
+                sleepPicker(props, h, emit),
                 episode.chapters.length > 1 &&
                   Picker(h, {
                     key: "chapters",
@@ -139,6 +142,38 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
             ),
         ),
     )
+}
+
+/** The menu of the sleep timer: `Off` and `+5 min` while they apply, the presets, and the chapter end. */
+export const sleepOptions = (sleep: SleepTimer): ReadonlyArray<PickerOption> => [
+  ...(sleep._tag !== "Off" ? [{ value: "off", name: "Off" }] : []),
+  ...(sleep._tag === "Countdown" || sleep._tag === "PausedCountdown" ? [{ value: "+5", name: "+5 min" }] : []),
+  ...SLEEP_PRESET_MINUTES.map((minutes) => ({ value: String(minutes), name: `${minutes} min` })),
+  { value: "end", name: "End of chapter" },
+]
+
+/** The moon button with the countdown badge, and the menu behind it. */
+const sleepPicker = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: PlayerBarEvents) => M) => {
+  const badge = sleepBadge(props.sleep, props.sleepAtMs)
+  return Picker(h, {
+    key: "sleep-timer",
+    props: {
+      label: sleepLabel(props.sleep, props.sleepAtMs),
+      triggerText: badge ?? "",
+      triggerKind: "sleep",
+      triggerClass: buttonClass(
+        { size: badge === null ? "icon-sm" : "sm" },
+        cx(badge !== null && "gap-1 bg-accent px-2 text-foreground tabular-nums"),
+      ),
+      selectedValue: sleepChoiceValue(props.sleep),
+      items: sleepOptions(props.sleep),
+      side: "top",
+      align: "end",
+    },
+    onEmit: {
+      Picked: ({ value }) => emit(PlayerBarEvents.PickedSleep({ value, nowMs: Date.now() })),
+    },
+  })
 }
 
 const transport = <M>(
