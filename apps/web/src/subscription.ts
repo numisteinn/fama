@@ -120,10 +120,16 @@ const mediaActionMessage = (action: MediaSessionAction, details: MediaSessionAct
 
 const isLoaded = (model: AppModel) => Option.isSome(current(model))
 
-/** The countdown ticks while it plays: every half second, faster through the fade. */
-const sleepTickMs = (model: AppModel): number => {
-  if (model.sleep._tag !== "Countdown" || model.playback._tag !== "Loaded" || !model.playback.isPlaying) return 0
-  return model.sleep.endsAtMs - model.sleepAtMs <= FADE_MS ? SLEEP_FADE_TICK_MS : SLEEP_TICK_MS
+/** The countdown ticks while playback is active (playing or waiting for a chapter): every half second, faster through the fade. */
+export const sleepTickMs = (model: AppModel): number => {
+  if (model.playback._tag !== "Loaded" || (!model.playback.isPlaying && !model.playback.isWaiting)) return 0
+  if (model.sleep._tag === "Countdown") {
+    return model.sleep.endsAtMs - model.sleepAtMs <= FADE_MS ? SLEEP_FADE_TICK_MS : SLEEP_TICK_MS
+  }
+  if (model.sleep._tag === "PausedCountdown") {
+    return model.sleep.remainingMs <= FADE_MS ? SLEEP_FADE_TICK_MS : SLEEP_TICK_MS
+  }
+  return 0
 }
 
 /** The Message for a `storage` event with `key`. A `null` key is a clear. Other keys, such as positions, are ignored. */

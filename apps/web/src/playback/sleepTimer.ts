@@ -10,6 +10,7 @@ import { formatClock } from "~/lib/format"
 export const SleepTimer = UiSchema.TaggedEnum({
   Off: {},
   Countdown: { endsAtMs: Schema.Number },
+  PausedCountdown: { remainingMs: Schema.Number },
   EndOfChapter: {},
 })
 export type SleepTimer = typeof SleepTimer.Type
@@ -32,32 +33,52 @@ export interface SleepTick {
   readonly isPauseDue: boolean
 }
 
-/** A countdown of `minutes` from `nowMs`. */
-export const setSleepPreset = (minutes: number, nowMs: number): SleepTimer =>
-  SleepTimer.Countdown({ endsAtMs: nowMs + minutes * 60_000 })
+/** A countdown of `minutes` from `nowMs`, or paused with that duration while playback is paused. */
+export const setSleepPreset = (minutes: number, nowMs: number, isRunning = true): SleepTimer =>
+  isRunning
+    ? SleepTimer.Countdown({ endsAtMs: nowMs + minutes * 60_000 })
+    : SleepTimer.PausedCountdown({ remainingMs: minutes * 60_000 })
 
 /** `+5 min`: five more minutes after the later of `nowMs` and the countdown's end. */
 export const extendSleep = (sleep: SleepTimer, nowMs: number): SleepTimer =>
   sleep._tag === "Countdown"
     ? SleepTimer.Countdown({ endsAtMs: Math.max(nowMs, sleep.endsAtMs) + EXTEND_MINUTES * 60_000 })
-    : sleep
+    : sleep._tag === "PausedCountdown"
+      ? SleepTimer.PausedCountdown({ remainingMs: Math.max(0, sleep.remainingMs) + EXTEND_MINUTES * 60_000 })
+      : sleep
+
+/** Freezes a running countdown at `atMs` when playback pauses, so the badge stays truthful and no ticks run. */
+export const pauseSleep = (sleep: SleepTimer, atMs: number): SleepTimer => {
+  if (sleep._tag !== "Countdown") return sleep
+  const remainingMs = sleepRemainingMs(sleep, atMs)
+  return remainingMs > 0 ? SleepTimer.PausedCountdown({ remainingMs }) : SleepTimer.Off()
+}
 
 /** What a menu pick means. `None` when `value` names no choice. */
-export const applySleepChoice = (sleep: SleepTimer, value: string, nowMs: number): Option.Option<SleepTimer> => {
+export const applySleepChoice = (
+  sleep: SleepTimer,
+  value: string,
+  nowMs: number,
+  isRunning = true,
+): Option.Option<SleepTimer> => {
   if (value === "off") return Option.some(SleepTimer.Off())
   if (value === "end") return Option.some(SleepTimer.EndOfChapter())
   if (value === "+5") return Option.some(extendSleep(sleep, nowMs))
   const minutes = Number(value)
   return (SLEEP_PRESET_MINUTES as ReadonlyArray<number>).includes(minutes)
-    ? Option.some(setSleepPreset(minutes, nowMs))
+    ? Option.some(setSleepPreset(minutes, nowMs, isRunning))
     : Option.none()
 }
 
 /** How long a countdown still has; 0 with no countdown. */
 export const sleepRemainingMs = (sleep: SleepTimer, nowMs: number): number =>
-  sleep._tag === "Countdown" ? Math.max(0, sleep.endsAtMs - nowMs) : 0
+  sleep._tag === "Countdown"
+    ? Math.max(0, sleep.endsAtMs - nowMs)
+    : sleep._tag === "PausedCountdown"
+      ? Math.max(0, sleep.remainingMs)
+      : 0
 
-/** The volume the fade holds: 1 until the last `FADE_MS` of a countdown, then a ramp down to 0. */
+/** The volume the fade holds: 1 until the last `FADE_MS` of a running countdown, then a ramp down to 0. */
 export const sleepVolume = (sleep: SleepTimer, nowMs: number): number =>
   sleep._tag === "Countdown" ? Math.min(1, Math.max(0, (sleep.endsAtMs - nowMs) / FADE_MS)) : 1
 
@@ -66,23 +87,28 @@ export const isSleepFaded = (sleep: SleepTimer, nowMs: number): boolean => sleep
 
 const remainingSeconds = (sleep: SleepTimer, nowMs: number) => Math.ceil(sleepRemainingMs(sleep, nowMs) / 1000)
 
-/** `14:32` while a countdown runs, `Ch. end` at the end of a chapter, nothing when off. */
+/** `14:32` while a countdown is armed, `Ch. end` at the end of a chapter, nothing when off. */
 export const sleepBadge = (sleep: SleepTimer, nowMs: number): string | null =>
-  sleep._tag === "Countdown"
+  sleep._tag === "Countdown" || sleep._tag === "PausedCountdown"
     ? formatClock(remainingSeconds(sleep, nowMs) * 1000)
     : sleep._tag === "EndOfChapter"
       ? "Ch. end"
       : null
 
 /**
- * A tick of the timer. A countdown that ran out while playback played pauses it and goes off; one
- * that ran out while nothing played (the Play after it armed `isResumed`) goes off without a pause,
- * so that Play plays on at full volume.
+ * A tick of the timer while playback is active (playing or waiting for the next chapter). A paused
+ * countdown resumes from `nowMs`; a running countdown that reaches 0 asks to pause and goes off.
  */
-export const tickSleep = (sleep: SleepTimer, nowMs: number, isResumed: boolean): SleepTick => {
+export const tickSleep = (sleep: SleepTimer, nowMs: number): SleepTick => {
+  if (sleep._tag === "PausedCountdown") {
+    const remainingMs = Math.max(0, sleep.remainingMs)
+    if (remainingMs === 0) return { sleep: SleepTimer.Off(), remainingMs: 0, volume: 1, isPauseDue: true }
+    const running = SleepTimer.Countdown({ endsAtMs: nowMs + remainingMs })
+    return { sleep: running, remainingMs, volume: sleepVolume(running, nowMs), isPauseDue: false }
+  }
   const remainingMs = sleepRemainingMs(sleep, nowMs)
   if (sleep._tag === "Countdown" && remainingMs === 0) {
-    return { sleep: SleepTimer.Off(), remainingMs, volume: 1, isPauseDue: !isResumed }
+    return { sleep: SleepTimer.Off(), remainingMs: 0, volume: 1, isPauseDue: true }
   }
   return { sleep, remainingMs, volume: sleepVolume(sleep, nowMs), isPauseDue: false }
 }

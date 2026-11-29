@@ -27,6 +27,6 @@ Save the menu, active badge, and paused player snapshots under `$EVIDENCE/sleep-
 
 ## Gotchas
 
-- A countdown uses a wall-clock deadline. The badge updates while audio plays. If the deadline passes while paused, the timer clears on resume.
+- Pausing playback pauses the countdown and keeps the remaining time on the badge; resuming playback continues from there. While waiting for the next Chapter to narrate, the countdown keeps running and cancels auto-resume if it expires.
 - Loading another Episode turns off the timer. The web player holds the timer for the current Episode in this tab.
 - The audio element is detached from the DOM. Use the **Position** control and the **Play** or **Pause** button to confirm playback state.

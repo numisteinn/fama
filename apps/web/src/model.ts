@@ -90,8 +90,6 @@ export const AppModel = Schema.Struct({
   sleep: SleepTimer,
   /** The clock of the last sleep pick or tick; the badge counts from it. */
   sleepAtMs: Schema.Number,
-  /** A Play resumed playback with a countdown on; its first tick clears an ended countdown instead of pausing again. */
-  sleepResumePending: Schema.Boolean,
 })
 export type AppModel = typeof AppModel.Type
 

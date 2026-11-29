@@ -1,29 +1,50 @@
 import { Option } from "effect"
-import { SetAudioVolume } from "~/core/audio"
+import { LoadChapter, SetAudioVolume } from "~/core/audio"
 import { chapterStartMs } from "~/core/timeline"
 import { type AppModel, current } from "~/model"
 import { Player } from "~/playback/player"
-import { SleepTimer, applySleepChoice, endedChapterSleep, isSleepFaded, tickSleep } from "~/playback/sleepTimer"
+import {
+  SleepTimer,
+  applySleepChoice,
+  endedChapterSleep,
+  isSleepFaded,
+  pauseSleep,
+  sleepVolume,
+  tickSleep,
+} from "~/playback/sleepTimer"
 import { runPlayer } from "~/playerGlue"
 import { type Step, type StepReturn } from "~/transition"
 
+const isPlaying = (model: AppModel) => model.playback._tag === "Loaded" && model.playback.isPlaying
+const isActive = (model: AppModel) =>
+  model.playback._tag === "Loaded" && (model.playback.isPlaying || model.playback.isWaiting)
+
+const isAtEpisodeEnd = (model: AppModel): boolean =>
+  Option.exists(current(model), ({ playback, episode }) => {
+    const last = episode.chapters.length - 1
+    const chapter = episode.chapters[last]
+    return chapter !== undefined && playback.chapter === last && playback.offsetMs >= chapter.durationMs
+  })
+
 export const pickedSleep = (model: AppModel, value: string, nowMs: number): StepReturn => {
-  const next = applySleepChoice(model.sleep, value, nowMs)
+  const next = applySleepChoice(model.sleep, value, nowMs, isActive(model))
   if (Option.isNone(next) || model.playback._tag !== "Loaded") return { model }
   return {
-    model: { ...model, sleep: next.value, sleepAtMs: nowMs, sleepResumePending: false },
+    model: { ...model, sleep: next.value, sleepAtMs: nowMs },
     commands: isSleepFaded(model.sleep, model.sleepAtMs) ? [SetAudioVolume.make({ volume: 1 })] : [],
   }
 }
 
-const isPlaying = (model: AppModel) => model.playback._tag === "Loaded" && model.playback.isPlaying
-
 export const tickedSleep = (model: AppModel, nowMs: number): StepReturn => {
-  if (!isPlaying(model) || model.sleep._tag !== "Countdown" || nowMs < model.sleepAtMs) return { model }
-  const tick = tickSleep(model.sleep, nowMs, model.sleepResumePending)
-  const next = { ...model, sleep: tick.sleep, sleepAtMs: nowMs, sleepResumePending: false }
+  if (!isActive(model)) return { model }
+  if (model.sleep._tag !== "Countdown" && model.sleep._tag !== "PausedCountdown") return { model }
+  if (nowMs < model.sleepAtMs) return { model }
+  const tick = tickSleep(model.sleep, nowMs)
+  const next = { ...model, sleep: tick.sleep, sleepAtMs: nowMs }
   if (tick.isPauseDue) return runPlayer(next, Player.askPause)
-  return tick.volume < 1 ? { model: next, commands: [SetAudioVolume.make({ volume: tick.volume })] } : { model: next }
+  return tick.volume < 1 && isPlaying(next)
+    ? { model: next, commands: [SetAudioVolume.make({ volume: tick.volume })] }
+    : { model: next }
 }
 
 export const endedChapterWithSleep = (model: AppModel): StepReturn => {
@@ -38,24 +59,46 @@ export const endedChapterWithSleep = (model: AppModel): StepReturn => {
   return runPlayer(paused.model, Player.seek(boundaryMs))
 }
 
+const sleepAfterDeactivate = (model: AppModel): SleepTimer =>
+  model.sleep._tag !== "Countdown"
+    ? model.sleep
+    : isAtEpisodeEnd(model)
+      ? SleepTimer.Off()
+      : pauseSleep(model.sleep, model.sleepAtMs)
+
+const isFadedChapterLoad = (model: AppModel, commands: ReadonlyArray<{ readonly name: string }>): boolean =>
+  isPlaying(model) &&
+  isSleepFaded(model.sleep, model.sleepAtMs) &&
+  commands.some((command) => command.name === LoadChapter.key)
+
 export const reconcileWithSleep = (before: AppModel): Step => (state) => {
   const reconciled = runPlayer(state, Player.reconcile)
   const { model } = reconciled
+  const commands = reconciled.commands ?? []
   if (model.playback._tag === "Stopped") {
     if (state.playback._tag === "Stopped" && Option.isNone(state.maybeListening)) return reconciled
     return {
       ...reconciled,
-      model: { ...model, maybeScrubMs: Option.none(), sleep: SleepTimer.Off(), sleepResumePending: false },
+      model: { ...model, maybeScrubMs: Option.none(), sleep: SleepTimer.Off() },
     }
   }
   if (before.playback._tag === "Loaded" && before.playback.episodeId !== model.playback.episodeId) {
-    return { ...reconciled, model: { ...model, sleep: SleepTimer.Off(), sleepResumePending: false } }
+    return { ...reconciled, model: { ...model, sleep: SleepTimer.Off() } }
   }
-  if (isPlaying(before) && !isPlaying(state) && !isPlaying(model) && isSleepFaded(model.sleep, model.sleepAtMs)) {
-    return { model, commands: [...(reconciled.commands ?? []), SetAudioVolume.make({ volume: 1 })] }
+  if (isActive(before) && !isActive(model)) {
+    const nextSleep = sleepAfterDeactivate(model)
+    const needsRestore =
+      isPlaying(before) && !isPlaying(state) && !isPlaying(model) && isSleepFaded(before.sleep, before.sleepAtMs)
+    return {
+      model: nextSleep === model.sleep ? model : { ...model, sleep: nextSleep },
+      commands: needsRestore ? [...commands, SetAudioVolume.make({ volume: 1 })] : commands,
+    }
   }
-  if (model.sleep._tag === "Countdown" && !isPlaying(before) && isPlaying(model)) {
-    return { ...reconciled, model: { ...model, sleepResumePending: true } }
+  if (isFadedChapterLoad(model, commands)) {
+    return {
+      model,
+      commands: [...commands, SetAudioVolume.make({ volume: sleepVolume(model.sleep, model.sleepAtMs) })],
+    }
   }
   return reconciled
 }

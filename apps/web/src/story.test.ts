@@ -1627,18 +1627,113 @@ describe("player", () => {
       expect(audio.volume).toBe(1)
     })
 
-    test("a late tick while paused does nothing, and resuming clears the expired timer", async () => {
-      const { audio, fading } = await fadedAudio()
-      const paused = update(fading.model, Message.ClickedPlayPause())
-      await runAudio(paused.commands, audio)
-      expect(update(paused.model, tick(deadline + 1)).commands).toEqual([])
-      const resumed = update(paused.model, Message.ClickedPlayPause())
-      await runAudio(resumed.commands, audio)
-      expect(audio.paused).toBe(false)
-      expect(audio.volume).toBe(1)
-      const caughtUp = update(resumed.model, tick(deadline + 1))
-      expect(caughtUp.model.sleep).toEqual(SleepTimer.Off())
-      expect(caughtUp.commands).toEqual([])
+    test("pausing freezes the remaining countdown and resuming continues from it", async () => {
+      const started = update(playing(SleepTimer.Off()), pick("15"))
+      const ticked = update(started.model, tick(nowMs + 5 * 60_000))
+      expect(sleepBadge(ticked.model.sleep, ticked.model.sleepAtMs)).toBe("10:00")
+
+      const paused = update(ticked.model, Message.ClickedPlayPause())
+      expect(paused.model.sleep).toEqual(SleepTimer.PausedCountdown({ remainingMs: 10 * 60_000 }))
+      // A late tick while paused does nothing, and the badge stays truthful.
+      expect(update(paused.model, tick(nowMs + 30 * 60_000)).commands).toEqual([])
+      expect(sleepBadge(paused.model.sleep, nowMs + 30 * 60_000)).toBe("10:00")
+
+      // Extending while paused updates the badge immediately.
+      const extended = update(paused.model, pick("+5", nowMs + 30 * 60_000))
+      expect(sleepBadge(extended.model.sleep, extended.model.sleepAtMs)).toBe("15:00")
+
+      // Resuming continues counting down from 15:00 at the new wall clock.
+      const resumed = update(extended.model, Message.ClickedPlayPause())
+      const resumedTick = update(resumed.model, tick(nowMs + 40 * 60_000))
+      expect(resumedTick.model.sleep).toEqual(SleepTimer.Countdown({ endsAtMs: nowMs + 55 * 60_000 }))
+      expect(resumedTick.commands).toEqual([])
+      const expired = update(resumedTick.model, tick(nowMs + 55 * 60_000))
+      expect(expired.model.sleep).toEqual(SleepTimer.Off())
+      expect(expired.model.playback._tag === "Loaded" && expired.model.playback.isPlaying).toBe(false)
+    })
+
+    test("a countdown expires while waiting for the next chapter and prevents auto-resume", () => {
+      const running = {
+        ...withPlayback(
+          withEpisodes(baseModel(), [runningHarbourDays]),
+          Playback.Loaded({
+            episodeId: id,
+            chapter: 0,
+            url: morning.url,
+            offsetMs: 1000,
+            isPlaying: true,
+            isWaiting: false,
+          }),
+        ),
+        sleep: SleepTimer.Countdown({ endsAtMs: deadline }),
+        sleepAtMs: nowMs,
+      }
+      // Chapter 1 ends while chapter 2 is still narrating: player enters Waiting, countdown stays armed.
+      const waiting = update(running, Message.EndedChapter())
+      expect(waiting.model.playback._tag === "Loaded" && waiting.model.playback.isWaiting).toBe(true)
+      expect(waiting.model.sleep).toEqual(SleepTimer.Countdown({ endsAtMs: deadline }))
+
+      // Case 1: deadline passes during Waiting -> cancels the wait so arrival does NOT play.
+      const expiredWhileWaiting = update(waiting.model, tick(deadline))
+      expect(expiredWhileWaiting.model.sleep).toEqual(SleepTimer.Off())
+      expect(expiredWhileWaiting.model.playback._tag === "Loaded" && expiredWhileWaiting.model.playback.isWaiting).toBe(false)
+      const arrivedAfterExpiry = update(
+        expiredWhileWaiting.model,
+        Message.SucceededFetchEpisodes({ generation: 0, request: 1, episodes: [harbourDays] }),
+      )
+      expect(arrivedAfterExpiry.model.playback._tag === "Loaded" && arrivedAfterExpiry.model.playback.isPlaying).toBe(false)
+
+      // Case 2: chapter arrives past deadline before a tick fires -> auto-resume does NOT disarm the countdown.
+      const arrivedBeforeTick = update(
+        waiting.model,
+        Message.SucceededFetchEpisodes({ generation: 0, request: 1, episodes: [harbourDays] }),
+      )
+      expect(arrivedBeforeTick.model.playback._tag === "Loaded" && arrivedBeforeTick.model.playback.isPlaying).toBe(true)
+      expect(arrivedBeforeTick.model.sleep).toEqual(SleepTimer.Countdown({ endsAtMs: deadline }))
+      const pausedOnNextTick = update(arrivedBeforeTick.model, tick(deadline + 10_000))
+      expect(pausedOnNextTick.model.sleep).toEqual(SleepTimer.Off())
+      expect(pausedOnNextTick.model.playback._tag === "Loaded" && pausedOnNextTick.model.playback.isPlaying).toBe(false)
+    })
+
+    test("manual chapter pick, scrub, and skip leave End of chapter armed without pausing", () => {
+      const armed = playing(SleepTimer.EndOfChapter())
+      const picked = update(armed, Message.PickedChapter({ value: "1" }))
+      expect(picked.model.sleep).toEqual(SleepTimer.EndOfChapter())
+      expect(picked.model.playback._tag === "Loaded" && picked.model.playback.isPlaying).toBe(true)
+
+      const scrubbed = update(armed, Message.CommittedScrub({ value: "30000" }))
+      expect(scrubbed.model.sleep).toEqual(SleepTimer.EndOfChapter())
+      expect(scrubbed.model.playback._tag === "Loaded" && scrubbed.model.playback.isPlaying).toBe(true)
+
+      const skipped = update(armed, Message.ClickedSkip({ deltaMs: 30_000 }))
+      expect(skipped.model.sleep).toEqual(SleepTimer.EndOfChapter())
+      expect(skipped.model.playback._tag === "Loaded" && skipped.model.playback.isPlaying).toBe(true)
+    })
+
+    test("episode end, FailedPlayAudio, and chapter transitions during the fade handle volume cleanly", async () => {
+      // Natural episode end during fade restores full volume and clears the countdown.
+      const endAudio = fakeAudio()
+      endAudio.paused = false
+      const fadingLast = update(playing(SleepTimer.Countdown({ endsAtMs: deadline }), 1), tick(deadline - 1500))
+      await runAudio(fadingLast.commands, endAudio)
+      expect(endAudio.volume).toBe(0.5)
+      const finished = update(fadingLast.model, Message.EndedChapter())
+      await runAudio(finished.commands, endAudio)
+      expect(endAudio.volume).toBe(1)
+      expect(finished.model.sleep).toEqual(SleepTimer.Off())
+
+      // FailedPlayAudio during fade restores full volume and pauses the countdown.
+      const { audio: failAudio, fading: failFading } = await fadedAudio()
+      const failed = update(failFading.model, Message.FailedPlayAudio())
+      await runAudio(failed.commands, failAudio)
+      expect(failAudio.volume).toBe(1)
+      expect(failed.model.sleep).toEqual(SleepTimer.PausedCountdown({ remainingMs: 1500 }))
+
+      // Chapter change during fade keeps the faded volume after LoadChapter instead of spiking to 1.
+      const { audio: chAudio, fading: chFading } = await fadedAudio()
+      const nextChapter = update(chFading.model, Message.EndedChapter())
+      await runAudio(nextChapter.commands, chAudio)
+      expect(chAudio.volume).toBe(0.5)
     })
 
     test("end of chapter loads the next chapter paused and saves the boundary", () => {

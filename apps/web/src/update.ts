@@ -75,7 +75,6 @@ export const initApp = (flags: Flags): UpdateResult => {
     maybeScrubMs: Option.none(),
     sleep: SleepTimer.Off(),
     sleepAtMs: 0,
-    sleepResumePending: false,
   }
   const library = fetchLibrary(model)
   return {

@@ -1,5 +1,5 @@
 import type { Episode } from "@fama/contracts"
-import { UiSchema } from "@effect/ui"
+import { UiSchema, type View } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { SCRUB_STEP_MS, chapterStartMs, scrubMaxMs, totalMs } from "~/core/timeline"
@@ -66,7 +66,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
       h.div.attr("aria-hidden", "true").class("absolute inset-0 -z-10 bg-background/90 backdrop-blur-xl"),
       h.div
         .class(
-          "mx-auto grid max-w-5xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:gap-x-6",
+          "mx-auto grid max-w-5xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_minmax(0,1fr)] sm:gap-x-6",
         )
         .children(
           h.div.class("min-w-0").children(
@@ -80,7 +80,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
             scrubber(props, playback, episode, h, emit),
           ),
           h.div
-            .class("col-span-2 flex items-center justify-between gap-1 sm:col-span-1 sm:justify-end")
+            .class("col-span-2 flex flex-wrap items-center justify-between gap-1 sm:col-span-1 sm:flex-nowrap sm:justify-end")
             .children(
               Picker(h, {
                 key: "playback-speed",
@@ -97,6 +97,9 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
                   Picked: ({ value }) => emit(PlayerBarEvents.PickedPlaybackSpeed({ value })),
                 },
               }),
+              h.div.class("flex items-center gap-1 sm:hidden").children(
+                ...skipButtons(h, [], props.skipBackMs, props.skipForwardMs, emit),
+              ),
               h.div.class("flex items-center justify-end gap-1").children(
                 props.hasText &&
                   h.button
@@ -144,7 +147,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
 /** The menu of the sleep timer: `Off` and `+5 min` while they apply, the presets, and the chapter end. */
 export const sleepOptions = (sleep: SleepTimer): ReadonlyArray<PickerOption> => [
   ...(sleep._tag !== "Off" ? [{ value: "off", name: "Off" }] : []),
-  ...(sleep._tag === "Countdown" ? [{ value: "+5", name: "+5 min" }] : []),
+  ...(sleep._tag === "Countdown" || sleep._tag === "PausedCountdown" ? [{ value: "+5", name: "+5 min" }] : []),
   ...SLEEP_PRESET_MINUTES.map((minutes) => ({ value: String(minutes), name: `${minutes} min` })),
   { value: "end", name: "End of chapter" },
 ]
@@ -180,9 +183,10 @@ const transport = <M>(
   emit: (e: PlayerBarEvents) => M,
 ) =>
   h.div.class("col-start-2 row-start-1 flex items-center gap-1 sm:col-auto sm:row-auto").children(
-    skipButton(h, -skipBackMs, emit),
-    playButton(playback, isPending, h, emit),
-    skipButton(h, skipForwardMs, emit),
+    h.div
+      .class("hidden items-center gap-1 sm:flex")
+      .children(...skipButtons(h, [playButton(playback, isPending, h, emit)], skipBackMs, skipForwardMs, emit)),
+    h.div.class("sm:hidden").children(playButton(playback, isPending, h, emit)),
     h.span.attr("aria-live", "polite").class("sr-only").children(playback.isWaiting ? "Waiting for the next chapter" : ""),
   )
 
@@ -200,15 +204,25 @@ const playButton = <M>(playback: PlayerBarPlayback, isPending: boolean, h: Html.
           : Icon.play(h, "translate-x-px fill-current"),
     )
 
-const skipButton = <M>(h: Html.H<M>, deltaMs: number, emit: (e: PlayerBarEvents) => M) => {
-  const direction = deltaMs < 0 ? "Back" : "Forward"
-  const seconds = Math.abs(deltaMs) / 1000
-  return h.button
-    .attrs({ type: "button", "aria-label": `${direction} ${seconds} seconds` })
-    .on("click", emit(PlayerBarEvents.ClickedSkip({ deltaMs })))
+const skipButtons = <M>(
+  h: Html.H<M>,
+  middle: ReadonlyArray<View.Input<M>>,
+  skipBackMs: number,
+  skipForwardMs: number,
+  emit: (e: PlayerBarEvents) => M,
+) => [
+  h.button
+    .attrs({ type: "button", "aria-label": `Back ${skipBackMs / 1000} seconds` })
+    .on("click", emit(PlayerBarEvents.ClickedSkip({ deltaMs: -skipBackMs })))
     .class(buttonClass({ size: "icon" }))
-    .children(skipIcon(direction, seconds, h))
-}
+    .children(skipIcon("Back", skipBackMs / 1000, h)),
+  ...middle,
+  h.button
+    .attrs({ type: "button", "aria-label": `Forward ${skipForwardMs / 1000} seconds` })
+    .on("click", emit(PlayerBarEvents.ClickedSkip({ deltaMs: skipForwardMs })))
+    .class(buttonClass({ size: "icon" }))
+    .children(skipIcon("Forward", skipForwardMs / 1000, h)),
+]
 
 const skipIcon = <M>(direction: "Back" | "Forward", seconds: number, h: Html.H<M>) =>
   h.span.class("relative grid size-6 place-items-center").children(
