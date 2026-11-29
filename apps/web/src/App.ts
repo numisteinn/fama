@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Layer, Option } from "effect"
 import { audioCommandsLayer } from "~/core/audio"
 import { appCommandsLayer } from "~/command"
-import { SettingsDialog } from "~/components/SettingsDialog"
+import { settingsDialog, shortcutsDialog } from "~/appDialogs"
 import { Flags } from "~/core/flags"
 import { hasText } from "~/core/timeline"
 import { languageName, sortedVoices } from "~/core/voices"
@@ -286,25 +286,14 @@ export const AppComponent = Html.component({
               h.img.attrs({ src: "/lockup-dark.svg", alt: "Fama" }).class("logo-dark h-7 w-auto"),
               h.img.attrs({ src: "/lockup-light.svg", alt: "Fama" }).class("logo-light h-7 w-auto"),
             ),
-            SettingsDialog(h, {
-              props: {
-                open: model.isSettingsOpen,
-                openId: model.settingsOpens,
-                connection: model.connection,
-                connectionGeneration: model.connectionGeneration,
-              },
-              onEmit: {
-                RequestedOpen: () => AppMessage.RequestedOpenSettings(),
-                RequestedClose: () => AppMessage.RequestedCloseSettings(),
-                Saved: ({ connection }) => AppMessage.SavedSettings({ connection }),
-              },
-            }),
+            settingsDialog(h, model),
           ),
           reviewContent,
           readerContent,
           visibleNonReview,
         ),
       playerBar,
+      shortcutsDialog(h, model),
     )
   },
 })

@@ -24,7 +24,7 @@ import { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes, toDraft } from "~/model"
 import { playerOf, runPlayer } from "~/playerGlue"
 import { Player } from "~/playback/player"
-import { Playback, RATES } from "~/playback/model"
+import { Playback, RATES, stepPlaybackRate } from "~/playback/model"
 import { SleepTimer } from "~/playback/sleepTimer"
 import { reconcileScreen, screenHandlers } from "~/screenUpdate"
 import { endedChapterWithSleep, pickedSleep, reconcileWithSleep, tickedSleep } from "~/sleepUpdate"
@@ -55,6 +55,7 @@ export const initApp = (flags: Flags): UpdateResult => {
     armedDeletes: [],
     rowErrors: {},
     isSettingsOpen: false,
+    isShortcutsOpen: false,
     settingsOpens: 0,
     screen: Screen.Library(),
     screenOpens: 0,
@@ -352,6 +353,11 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
     PickedVoice: ({ value }) => pickVoice(value)(model),
     PickedVoiceSpeed: ({ value }) => pickVoiceSpeed(value)(model),
     PickedPlaybackSpeed: ({ value }) => pickPlaybackSpeed(value)(model),
+    SteppedPlaybackSpeed: ({ direction }) => {
+      if (Option.isNone(current(model))) return { model }
+      const next = stepPlaybackRate(model.rate, direction)
+      return next === model.rate ? { model } : pickPlaybackSpeed(String(next))(model)
+    },
     PickedChapter: ({ value }) => pickChapter(value)(model),
     PickedSleep: ({ value, nowMs }) => pickedSleep(model, value, nowMs),
 
@@ -393,6 +399,8 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
       },
     }),
     RequestedCloseSettings: () => ({ model: { ...model, isSettingsOpen: false } }),
+    ClosedShortcuts: () => ({ model: { ...model, isShortcutsOpen: false } }),
+    ToggledShortcuts: () => ({ model: { ...model, isShortcutsOpen: !model.isShortcutsOpen } }),
     SavedSettings: ({ connection }) => saveSettings(connection)(model),
     ChangedStoredSettings: (settings) => followStoredSettings(settings)(model),
 
