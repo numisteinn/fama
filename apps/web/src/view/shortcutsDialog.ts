@@ -3,17 +3,28 @@ import type { Html } from "@effect/ui/html"
 import { buttonClass } from "~/ui/button"
 import * as Icon from "~/ui/icon"
 
-const shortcuts = [
+const baseShortcuts = [
   ["Play or pause", "Space"],
   ["Back 15 seconds", "←"],
   ["Forward 30 seconds", "→"],
   ["Decrease playback speed", "["],
   ["Increase playback speed", "]"],
   ["Toggle Read-along", "R"],
-  ["Search Library", "/"],
+] as const
+
+const tailShortcuts = [
   ["Toggle keyboard shortcuts", "?"],
   ["Close dialog", "Esc"],
 ] as const
+
+const hasLibrarySearch = (): boolean =>
+  typeof document !== "undefined" && document.getElementById("library-search") instanceof HTMLInputElement
+
+const visibleShortcuts = (): ReadonlyArray<readonly [string, string]> => [
+  ...baseShortcuts,
+  ...(hasLibrarySearch() ? ([["Search Library", "/"]] as const) : []),
+  ...tailShortcuts,
+]
 
 export const ShortcutsDialog = <M>(h: Html.H<M>, open: boolean, close: M) =>
   Dialog(h, {
@@ -43,7 +54,7 @@ export const ShortcutsDialog = <M>(h: Html.H<M>, open: boolean, close: M) =>
                 .children(Icon.x(h)),
             ),
             h.dl.class("divide-y divide-border text-sm").children(
-              ...shortcuts.map(([label, key]) =>
+              ...visibleShortcuts().map(([label, key]) =>
                 h.div.class("flex items-center justify-between gap-3 py-1.5").children(
                   h.dt.children(label),
                   h.dd.children(

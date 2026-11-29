@@ -4,9 +4,18 @@ import { AppMessage } from "~/message"
 const INTERACTIVE =
   "input, textarea, select, [contenteditable], button, a, [role=button], [role=slider], [role^=menuitem], [role=menu]"
 
+const isBracketKey = (key: string) => key === "[" || key === "]"
+
+const hasBlockedModifier = (event: KeyboardEvent): boolean => {
+  if (event.metaKey) return true
+  // Nordic, Icelandic, and German layouts type `[` and `]` with Option (altKey) or AltGr (ctrlKey + altKey).
+  if (isBracketKey(event.key) && event.altKey) return false
+  return event.ctrlKey || event.altKey
+}
+
 const takesShortcut = (event: Event): event is KeyboardEvent => {
   if (!(event instanceof KeyboardEvent)) return false
-  if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return false
+  if (event.defaultPrevented || event.isComposing || hasBlockedModifier(event)) return false
   return !(event.target instanceof Element && event.target.closest(INTERACTIVE))
 }
 

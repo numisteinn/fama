@@ -354,8 +354,11 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
     PickedVoice: ({ value }) => pickVoice(value)(model),
     PickedVoiceSpeed: ({ value }) => pickVoiceSpeed(value)(model),
     PickedPlaybackSpeed: ({ value }) => pickPlaybackSpeed(value)(model),
-    SteppedPlaybackSpeed: ({ direction }) =>
-      Option.isSome(current(model)) ? pickPlaybackSpeed(String(stepPlaybackRate(model.rate, direction)))(model) : { model },
+    SteppedPlaybackSpeed: ({ direction }) => {
+      if (Option.isNone(current(model))) return { model }
+      const next = stepPlaybackRate(model.rate, direction)
+      return next === model.rate ? { model } : pickPlaybackSpeed(String(next))(model)
+    },
     PickedChapter: ({ value }) => pickChapter(value)(model),
     PickedSleep: ({ value, nowMs }) => pickedSleep(model, value, nowMs),
 
