@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native"
 import { NARRATION_SPEEDS, useVoices } from "../components/Options"
+import { VoicePicker } from "../components/VoicePicker"
 import { Button, Icon, Label, Tap } from "../components/ui"
 import { ApiError, type Api } from "../lib/api"
 import { speed as speedLabel } from "../lib/format"
@@ -36,8 +37,6 @@ import {
   syncEpisode,
   type Operation,
 } from "./narrateAgain"
-
-const voiceName = (voice: Voice) => `${voice.name} · ${voice.language}`
 
 function pickAction(options: ReadonlyArray<string>, onPick: (index: number) => void) {
   ActionSheetIOS.showActionSheetWithOptions(
@@ -259,31 +258,12 @@ function VoiceSpeedOptions({ voices, state, disabled, canApply, onVoice, onSpeed
   onSpeed: (speed: number) => void
   onApplyVoice: () => void
 }) {
-  const currentVoice = voices.find((voice) => voice.id === state.voice)
-  const voiceDisplay = currentVoice ? voiceName(currentVoice) : (state.voice ?? "Choose voice")
   const speedDisplay = speedLabel(state.speed)
   return (
     <View style={styles.section}>
       <Label>Voice & speed</Label>
       <View style={styles.group}>
-        <Tap
-          style={styles.optionRow}
-          accessibilityRole="button"
-          accessibilityLabel={`Voice, ${voiceDisplay}`}
-          disabled={disabled || voices.length === 0}
-          onPress={() =>
-            pickAction(voices.map(voiceName), (index) => {
-              const chosen = voices[index]
-              if (chosen) onVoice(chosen.id)
-            })
-          }
-        >
-          <Text style={styles.rowLabel}>Voice</Text>
-          <Text style={styles.rowValue} numberOfLines={1}>
-            {voiceDisplay}
-          </Text>
-          <Icon name="chevron.up.chevron.down" size={14} color={colors.textTertiary} />
-        </Tap>
+        <VoicePicker voices={voices} selected={state.voice} disabled={disabled} onSelect={onVoice} />
         <View style={styles.separator} />
         <Tap
           style={styles.optionRow}
