@@ -6,6 +6,12 @@ import { Option, Schema } from "effect"
 
 /** Playback rates of the player. */
 export const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const
+
+/** Steps a playback rate one notch up or down within `RATES`, clamping at both ends. */
+export const stepPlaybackRate = (rate: number, direction: "Down" | "Up"): number =>
+  direction === "Down"
+    ? RATES.findLast((candidate) => candidate < rate) ?? RATES[0]
+    : RATES.find((candidate) => candidate > rate) ?? Math.max(...RATES)
 /** How often a playing episode's position is saved. */
 export const SAVE_EVERY_MS = 5000
 export const SKIP_BACK_MS = 15_000
