@@ -10,7 +10,7 @@ import { type Episode, type EpisodeProgress, awaitedAfter, playStart } from "@fa
 import { isActive } from "../lib/format"
 import type { NativeStatus } from "./native"
 import { remapReplacedPosition } from "./remapPosition"
-import { IDLE_TRACKER, type Tracker, isSameProgress, planSync, restMs, startMs, takesAnswer, track } from "./progressRules"
+import { IDLE_TRACKER, type Tracker, isSameProgress, markedEntry, planSync, restMs, startMs, takesAnswer, track } from "./progressRules"
 
 export const IDLE_STATUS: NativeStatus = {
   episodeId: null,
@@ -132,6 +132,7 @@ export type PlayerEvent =
   | { readonly _tag: "Skip"; readonly deltaMs: number }
   /** The listener deleted an episode. */
   | { readonly _tag: "Forget"; readonly episodeId: string }
+  | { readonly _tag: "MarkProgress"; readonly episodeId: string; readonly positionMs: number }
   | { readonly _tag: "Status"; readonly status: NativeStatus }
   /** The resolved track URLs of the loaded episode, from `player.ts`, after the download state changed. */
   | { readonly _tag: "Resolved"; readonly episodeId: string; readonly urls: ReadonlyArray<string> }
@@ -227,7 +228,7 @@ const takeStatus = (core: Core, status: NativeStatus, now: string): Outcome => {
   const next = { ...core, status, wantsPlay, awaitingPause }
   if (core.landingMs !== null && status.episodeId === core.tracker.episodeId) {
     // `plan` moved the native player. A status that still has the old place is from before the move.
-    const isLanded = Math.abs(ms - core.landingMs) < 1_000 || ms !== positionMs(core.status)
+    const isLanded = Math.abs(ms - core.landingMs) < 1_000 || (!core.awaitingPause && ms !== positionMs(core.status))
     return isLanded
       ? {
           core: { ...next, landingMs: null, tracker: { ...core.tracker, savedMs: ms, playing: status.playing, ended: status.ended } },
@@ -300,6 +301,18 @@ const pushAnswered = (core: Core, event: Extract<PlayerEvent, { _tag: "PushAnswe
   }
 }
 
+const markProgress = (core: Core, event: Extract<PlayerEvent, { _tag: "MarkProgress" }>, now: string): Outcome => {
+  const { episodeId } = event
+  const entry = markedEntry(event.positionMs, now, core.entries[episodeId], listed(core, episodeId)?.progress)
+  const held = core.held?.episodeId === episodeId ? null : core.held
+  const next = { ...core, entries: { ...core.entries, [episodeId]: entry }, held }
+  // Pause and follow the new entry if this episode is loaded, so a later save cannot send the old position.
+  return {
+    core: core.told?.episodeId === episodeId ? { ...next, ask: "Pause", wantsPlay: false } : next,
+    effects: [{ _tag: "Push", episodeId, entry }],
+  }
+}
+
 /** Changes intent and facts for `event`. It makes no native call. */
 const handle = (core: Core, event: PlayerEvent, now: string): Outcome => {
   switch (event._tag) {
@@ -345,6 +358,8 @@ const handle = (core: Core, event: PlayerEvent, now: string): Outcome => {
         effects: [],
       }
     }
+    case "MarkProgress":
+      return markProgress(core, event, now)
     case "Status":
       return takeStatus(core, event.status, now)
     case "Resolved":

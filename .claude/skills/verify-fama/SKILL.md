@@ -78,7 +78,7 @@ Stable handles (accessibility labels):
 | Screen | Handles |
 |---|---|
 | Add | cells `Link`, `Text`, `File` (mode tabs), text fields `Link`, `Title`, `Text`, button `Choose files`, one row for each picked file with `Remove <name>` (and `Retry <name>` after a failed upload), buttons `Voice, <name>`, `Speed, <rate>`, button `Create` (disabled until the input is valid) |
-| Library | one button per episode, named by its title (opens the player and starts playback), button `Delete <title>`, button `Retry` |
+| Library | text field `Search Library`, button `Clear search`, filters `Inbox`, `Listening`, `Finished`, `Archived`, button `Sort`, one button per episode named by its title (opens the player and starts playback), button `Actions for <title>`, swipe button `Delete <title>`, button `Retry` |
 | Player (modal) | `Close player`, `Chapters`/`Hide chapters`, `Position`, elapsed and remaining text (`0:14`, `-0:16`), `Pause`/`Play`, `Back 15 seconds`, `Forward 30 seconds`, `Playback speed <rate>`, `Download`/`Downloading`/`Downloaded`, `AirPlay` |
 | Mini player | `Open player, <title>`, `Play`/`Pause`, `Forward 30 seconds` |
 | Settings | text fields `Server URL`, `API token`, button `Save` (only while edited), status `Connected` or an error, buttons `Add to Podcasts`, `Copy feed URL` |

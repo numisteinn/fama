@@ -35,13 +35,13 @@ export const progress = {
   },
 }
 
-/** The device's position in an episode, in ms, as last saved or taken from the server. */
-export function useProgressMs(episodeId: string): number {
+/** The device's last saved entries, including progress taken from the server. */
+export function useProgressEntries(): Readonly<Record<string, EpisodeProgress>> {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    () => entries[episodeId]?.positionMs ?? 0,
+    progress.entries,
   )
 }

@@ -339,6 +339,33 @@ describe("the native calls of one event, in order", () => {
     expect(device.sent.map((entry) => entry.positionMs)).toEqual([17_000])
   })
 
+  test("marking the loaded episode pauses and seeks without resaving its old position", () => {
+    const device = paused()
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 12, playing: true })
+    device.calls.length = 0
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 46_525 })
+    expect(device.calls).toEqual(["Seek 46525", "Pause"])
+    device.status({ position: 12.5, playing: true })
+    device.status({ position: 46.275 })
+    device.send({ _tag: "Background" })
+    expect(device.core.entries.e1).toEqual(at(46_525, NOW))
+    expect(device.sent).toEqual([at(46_525, NOW)])
+  })
+
+  test("a newer mark wins an old server response and goes out again on refresh", () => {
+    const device = phone()
+    device.library([ready])
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 46_525 })
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 0 })
+    const played = at(46_525, NOW)
+    const unplayed = at(0, "2026-11-23T12:00:00.001Z")
+    device.send({ _tag: "PushAnswered", episodeId: ready.id, sent: played, stored: newer })
+    device.library([{ ...ready, progress: played }])
+    expect(device.core.entries.e1).toEqual(unplayed)
+    expect(device.sent).toEqual([played, unplayed, unplayed])
+  })
+
   test("the button takes a wait for the next chapter back", () => {
     const device = paused(running)
     device.send({ _tag: "Toggle" })
