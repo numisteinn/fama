@@ -22,7 +22,7 @@ type Library = {
   create(source: SourceInput, voice: VoiceRef | null, speed: number, review?: boolean): Promise<Episode>
   upload(file: PickedFile, voice: VoiceRef | null, speed: number, review?: boolean): Promise<Episode>
   remove(id: string): Promise<void>
-  renameEpisode: (id: string, metadata: { title: string; author: string | null }) => Promise<void>
+  renameEpisode: (id: string, metadata: { title?: string; author?: string | null }) => Promise<void>
   saveDocument(id: string, document: Document): Promise<void>
   saveReviewVoice(id: string, voice: VoiceRef, speed: number): Promise<void>
   start(id: string, document: Document, voice?: VoiceRef | null): Promise<void>

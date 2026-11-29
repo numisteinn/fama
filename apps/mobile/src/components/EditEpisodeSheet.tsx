@@ -6,7 +6,7 @@ import { Button } from "./ui"
 
 type Props = {
   episode: Episode
-  onSave: (id: string, metadata: { title: string; author: string | null }) => Promise<void>
+  onSave: (id: string, metadata: { title?: string; author?: string | null }) => Promise<void>
   onClose: () => void
 }
 
@@ -17,6 +17,7 @@ export function EditEpisodeSheet({ episode, onSave, onClose }: Props) {
   const [error, setError] = useState<string | null>(null)
   const nextTitle = title.trim()
   const nextAuthor = author.trim()
+  const resolvedAuthor = nextAuthor === "" ? null : nextAuthor
   const canSave = nextTitle !== "" && nextTitle.length <= 300 && nextAuthor.length <= 300
   const close = () => {
     if (!saving) onClose()
@@ -24,10 +25,18 @@ export function EditEpisodeSheet({ episode, onSave, onClose }: Props) {
 
   async function save() {
     if (!canSave || saving) return
+    const patch: { title?: string; author?: string | null } = {
+      ...(nextTitle !== episode.title ? { title: nextTitle } : {}),
+      ...(resolvedAuthor !== episode.author ? { author: resolvedAuthor } : {}),
+    }
+    if (patch.title === undefined && patch.author === undefined) {
+      onClose()
+      return
+    }
     setSaving(true)
     setError(null)
     try {
-      await onSave(episode.id, { title: nextTitle, author: nextAuthor === "" ? null : nextAuthor })
+      await onSave(episode.id, patch)
       onClose()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save changes.")

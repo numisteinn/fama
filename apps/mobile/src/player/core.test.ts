@@ -353,6 +353,21 @@ describe("the native calls of one event, in order", () => {
     expect(device.sent).toEqual([at(46_525, NOW)])
   })
 
+  test("marking unplayed stays protected until both seek and pause are confirmed", () => {
+    const device = paused()
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 12, playing: true })
+    device.calls.length = 0
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 0 })
+    expect(device.calls).toEqual(["Seek 0", "Pause"])
+    // Native reports seek landing at 0 while still playing, then pauses 12 ms later.
+    device.status({ position: 0, playing: true })
+    device.status({ position: 0.012, playing: false })
+    device.send({ _tag: "Background" })
+    expect(device.core.entries.e1).toEqual(at(0, NOW))
+    expect(device.sent).toEqual([at(0, NOW)])
+  })
+
   test("a newer mark wins an old server response and goes out again on refresh", () => {
     const device = phone()
     device.library([ready])

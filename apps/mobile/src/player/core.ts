@@ -228,7 +228,7 @@ const takeStatus = (core: Core, status: NativeStatus, now: string): Outcome => {
   const next = { ...core, status, wantsPlay, awaitingPause }
   if (core.landingMs !== null && status.episodeId === core.tracker.episodeId) {
     // `plan` moved the native player. A status that still has the old place is from before the move.
-    const isLanded = Math.abs(ms - core.landingMs) < 1_000 || (!core.awaitingPause && ms !== positionMs(core.status))
+    const isLanded = !awaitingPause && (Math.abs(ms - core.landingMs) < 1_000 || (!core.awaitingPause && ms !== positionMs(core.status)))
     return isLanded
       ? {
           core: { ...next, landingMs: null, tracker: { ...core.tracker, savedMs: ms, playing: status.playing, ended: status.ended } },
