@@ -374,6 +374,26 @@ describe("the native calls of one event, in order", () => {
     expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 6_000])
   })
 
+  test("marking unplayed when already at 0 ms stays protected and accepts a paused lock-screen skip", () => {
+    const device = paused()
+    device.send({ _tag: "Toggle" })
+    device.status({ position: 0, playing: true })
+    device.calls.length = 0
+    device.sent.length = 0
+    device.send({ _tag: "MarkProgress", episodeId: ready.id, positionMs: 0 })
+    expect(device.calls).toEqual(["Pause"])
+    device.status({ position: 0, playing: false })
+    device.status({ position: 0.012, playing: false })
+    device.send({ _tag: "Background" })
+    expect(device.core.entries.e1?.positionMs).toBe(0)
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0])
+    // A lock-screen skip (+30 s) while paused is accepted and saved.
+    device.status({ position: 30.012, playing: false })
+    device.send({ _tag: "Background" })
+    expect(device.core.entries.e1?.positionMs).toBe(30_012)
+    expect(device.sent.map((entry) => entry.positionMs)).toEqual([0, 30_012])
+  })
+
   test("a newer mark wins an old server response and goes out again on refresh", () => {
     const device = phone()
     device.library([ready])

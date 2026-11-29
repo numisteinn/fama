@@ -218,6 +218,10 @@ const stillWantsPlay = (core: Core, status: NativeStatus, episode: Episode | und
   !core.awaitingPause && status.episodeId !== null &&
   (status.playing || (status.ended && (status.wantsPlay ?? core.wantsPlay) && (episode === undefined || isActive(episode.job))))
 
+const isPausedNativeMove = (core: Core, next: Core, status: NativeStatus, ms: number): boolean =>
+  core.landingMs !== null && !core.awaitingPause && !next.awaitingPause && !status.playing &&
+  Math.abs(positionMs(core.status) - core.landingMs) < 1_000 && Math.abs(ms - core.landingMs) >= 1_000
+
 const settleLanding = (core: Core, next: Core, status: NativeStatus, ms: number): Outcome => {
   const isLanded = !next.awaitingPause && status.playing && (Math.abs(ms - (core.landingMs ?? 0)) < 1_000 || (!core.awaitingPause && ms !== positionMs(core.status)))
   const tracker = isLanded ? { ...core.tracker, savedMs: ms, playing: status.playing, ended: status.ended }
@@ -232,7 +236,7 @@ const takeStatus = (core: Core, status: NativeStatus, now: string): Outcome => {
   const awaitingPause = core.awaitingPause &&
     !(status.episodeId === core.told?.episodeId && !status.playing && status.wantsPlay !== true)
   const next = { ...core, status, wantsPlay: stillWantsPlay(core, status, episode), awaitingPause }
-  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId) return settleLanding(core, next, status, ms)
+  if (core.landingMs !== null && status.episodeId === core.tracker.episodeId && !isPausedNativeMove(core, next, status, ms)) return settleLanding(core, next, status, ms)
   const step = track(core.tracker, { episodeId: status.episodeId, positionMs: ms, playing: status.playing, ended: status.ended })
   const tracked = { ...next, tracker: step.tracker, landingMs: null }
   return step.isSaved && status.episodeId ? stamp(tracked, status.episodeId, step.tracker.savedMs, now) : { core: tracked, effects: [] }
@@ -426,13 +430,12 @@ const followEntry = (core: Core, episode: Episode, entry: EpisodeProgress, hasNe
   const targetMs = autoplay ? startMs(entry, episode) : restMs(entry, episode)
   const totalMs = lengthMs(episode)
   const shortOfMs = entry.positionMs > totalMs ? entry.positionMs : null
-  let landingMs: number | null = Math.min(targetMs, totalMs)
+  const landingMs = Math.min(targetMs, totalMs)
   const effects: Array<NativeCall> = []
   if (hasNewTracks) effects.push({ _tag: "Load", episode, positionMs: targetMs, autoplay })
   else {
     // Seeking again at the end of the queue would play its last moment again.
     if (Math.abs(targetMs - positionMs(core.status)) >= 1) effects.push({ _tag: "Seek", positionMs: targetMs })
-    else landingMs = core.landingMs
     if (core.ask === "Play") effects.push({ _tag: "Play" })
     if (core.ask === "Pause") effects.push({ _tag: "Pause" })
   }
