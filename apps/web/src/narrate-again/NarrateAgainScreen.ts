@@ -8,6 +8,7 @@ import { formatRate } from "~/lib/format"
 import { NarrateAgainSubmitTarget, toEditedDocument } from "~/narrate-again/model"
 import { NarrateAgainDocumentQuery } from "~/core/queries"
 import { SPEEDS, languageName, sortedVoices } from "~/core/voices"
+import { VoicePicker } from "~/playback/voicePreview"
 import { buttonClass } from "~/ui/button"
 import * as Icon from "~/ui/icon"
 
@@ -19,16 +20,18 @@ export const NarrateAgainError = Schema.Struct({
 })
 export type NarrateAgainError = typeof NarrateAgainError.Type
 
-export const NarrateAgainEditorProps = Schema.Struct({
+const editorFields = {
   episodeId: EpisodeId,
   episodeTitle: Schema.String,
-  document: Schema.Option(Document),
+  origin: Schema.String,
+  isMainPlaying: Schema.Boolean,
   initialVoice: Schema.NullOr(VoiceRef),
   initialSpeed: Schema.Number,
   voices: Schema.Array(Voice),
   submittingTarget: Schema.Option(NarrateAgainSubmitTarget),
   maybeSubmitError: Schema.Option(NarrateAgainError),
-})
+}
+export const NarrateAgainEditorProps = Schema.Struct({ ...editorFields, document: Schema.Option(Document) })
 export type NarrateAgainEditorProps = typeof NarrateAgainEditorProps.Type
 
 export const NarrateAgainEditorModel = Schema.Struct({
@@ -48,6 +51,7 @@ export const NarrateAgainEditorMessage = UiSchema.TaggedEnum({
   UpdatedChapterText: { index: Schema.Number, value: Schema.String },
   ChangedVoice: { value: Schema.String },
   ChangedSpeed: { value: Schema.String },
+  RequestedPauseMainPlayback: {},
   ClickedNarrateText: {},
   ClickedChangeVoice: {},
 })
@@ -55,6 +59,7 @@ export type NarrateAgainEditorMessage = typeof NarrateAgainEditorMessage.Type
 
 export const NarrateAgainEditorEvents = UiSchema.TaggedEnum({
   Closed: {},
+  RequestedPauseMainPlayback: {},
   SubmittedNarrateText: { episodeId: EpisodeId, document: Document },
   SubmittedChangeVoice: { episodeId: EpisodeId, input: ChangeVoice },
   ClearedSubmitError: { target: NarrateAgainSubmitTarget },
@@ -93,6 +98,7 @@ export const NarrateAgainEditor = Html.component({
   },
   update: {
     ClickedBack: ($) => $.emit(NarrateAgainEditorEvents.Closed()),
+    RequestedPauseMainPlayback: ($) => $.emit(NarrateAgainEditorEvents.RequestedPauseMainPlayback()),
     ToggledChapterPanel: ($, { index, open }) =>
       $.evolve({ maybeExpandedIndex: open ? Option.some(index) : Option.none() }),
     UpdatedChapterText: ($, { index, value }) => {
@@ -156,8 +162,9 @@ export const NarrateAgainEditor = Html.component({
     const registered = sortedVoices(h.props.voices)
     const voices =
       model.voice !== null && !registered.some((voice) => voice.id === model.voice)
-        ? [{ id: model.voice, name: model.voice, language: "", engine: "", gender: null }, ...registered]
+        ? [{ id: model.voice, name: model.voice, language: "", previewUrl: null }, ...registered]
         : registered
+    const voiceName = voices.find((voice) => voice.id === model.voice)?.name ?? "Choose a voice"
     const speeds = SPEEDS.includes(model.speed as (typeof SPEEDS)[number])
       ? SPEEDS
       : [...SPEEDS, model.speed].toSorted((a, b) => a - b)
@@ -268,25 +275,33 @@ export const NarrateAgainEditor = Html.component({
       h.section.class("flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4").children(
         h.h2.class("text-lg font-semibold").children("Voice and speed"),
         h.div.class("flex flex-wrap gap-3").children(
-          h.label.class("flex min-w-48 flex-1 flex-col gap-1.5 text-sm").children(
-            "Voice",
-            h.select
-              .attr("aria-label", "Voice")
-              .value(model.voice ?? "")
-              .disabled(busy || voices.length === 0)
-              .on("change", ({ value }) => NarrateAgainEditorMessage.ChangedVoice({ value }))
-              .class(
-                "h-10 rounded-lg border border-input bg-background px-3 text-base outline-none focus:border-ring",
-              )
-              .children(
-                model.voice === null && h.option.attr("value", "").children("Choose a voice"),
-                ...voices.map((voice) =>
-                  h.option
-                    .key(voice.id)
-                    .attr("value", voice.id)
-                    .children(voice.language ? `${voice.name} · ${languageName(voice.language)}` : voice.name),
-                ),
-              ),
+          h.div.class("flex min-w-48 flex-1 flex-col gap-1.5 text-sm").children(
+            h.span.children("Voice"),
+            VoicePicker(h, {
+              key: `voice:${h.props.origin}`,
+              props: {
+                origin: h.props.origin,
+                isMainPlaying: h.props.isMainPlaying,
+                picker: {
+                  label: `Voice: ${voiceName}`,
+                  triggerText: voiceName,
+                  triggerKind: "voice",
+                  triggerClass: "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+                  selectedValue: model.voice,
+                  disabled: busy || voices.length === 0,
+                  items: voices.map((voice) => ({
+                    value: voice.id,
+                    name: voice.name,
+                    previewUrl: voice.previewUrl,
+                    ...(voice.language ? { group: languageName(voice.language) } : {}),
+                  })),
+                },
+              },
+              onEmit: {
+                Picked: ({ value }) => NarrateAgainEditorMessage.ChangedVoice({ value }),
+                RequestedPauseMainPlayback: () => NarrateAgainEditorMessage.RequestedPauseMainPlayback(),
+              },
+            }),
           ),
           h.label.class("flex w-28 flex-col gap-1.5 text-sm").children(
             "Speed",
@@ -333,22 +348,13 @@ export const NarrateAgainEditor = Html.component({
 
 // --- Outer NarrateAgainScreen (reuses DocumentQuery; 404 opens voice-only legacy mode) ---
 
-export const NarrateAgainScreenProps = Schema.Struct({
-  episodeId: EpisodeId,
-  openId: Schema.Number,
-  episodeTitle: Schema.String,
-  origin: Schema.String,
-  initialVoice: Schema.NullOr(VoiceRef),
-  initialSpeed: Schema.Number,
-  voices: Schema.Array(Voice),
-  submittingTarget: Schema.Option(NarrateAgainSubmitTarget),
-  maybeSubmitError: Schema.Option(NarrateAgainError),
-})
+export const NarrateAgainScreenProps = Schema.Struct({ ...editorFields, openId: Schema.Number })
 export type NarrateAgainScreenProps = typeof NarrateAgainScreenProps.Type
 
 export const NarrateAgainScreenMessage = UiSchema.TaggedEnum({
   ClickedBack: {},
   ClickedTryAgain: {},
+  RequestedPauseMainPlayback: {},
   SubmittedNarrateText: { episodeId: EpisodeId, document: Document },
   SubmittedChangeVoice: { episodeId: EpisodeId, input: ChangeVoice },
   ClearedSubmitError: { target: NarrateAgainSubmitTarget },
@@ -357,6 +363,7 @@ export type NarrateAgainScreenMessage = typeof NarrateAgainScreenMessage.Type
 
 export const NarrateAgainScreenEvents = UiSchema.TaggedEnum({
   Closed: {},
+  RequestedPauseMainPlayback: {},
   SubmittedNarrateText: { episodeId: EpisodeId, document: Document },
   SubmittedChangeVoice: { episodeId: EpisodeId, input: ChangeVoice },
   ClearedSubmitError: { target: NarrateAgainSubmitTarget },
@@ -389,6 +396,7 @@ export const NarrateAgainScreen = Html.component({
   init: () => null,
   update: {
     ClickedBack: ($) => $.emit(NarrateAgainScreenEvents.Closed()),
+    RequestedPauseMainPlayback: ($) => $.emit(NarrateAgainScreenEvents.RequestedPauseMainPlayback()),
     ClickedTryAgain: ($) =>
       $.run(
         RetryNarrateAgainDocument.make({
@@ -408,18 +416,10 @@ export const NarrateAgainScreen = Html.component({
     const renderEditor = (document: Option.Option<Document>) =>
       NarrateAgainEditor(h, {
         key: h.props.episodeId,
-        props: {
-          episodeId: h.props.episodeId,
-          episodeTitle: h.props.episodeTitle,
-          document,
-          initialVoice: h.props.initialVoice,
-          initialSpeed: h.props.initialSpeed,
-          voices: h.props.voices,
-          submittingTarget: h.props.submittingTarget,
-          maybeSubmitError: h.props.maybeSubmitError,
-        },
+        props: { ...h.props, document },
         onEmit: {
           Closed: () => NarrateAgainScreenMessage.ClickedBack(),
+          RequestedPauseMainPlayback: () => NarrateAgainScreenMessage.RequestedPauseMainPlayback(),
           SubmittedNarrateText: ({ episodeId, document: edited }) =>
             NarrateAgainScreenMessage.SubmittedNarrateText({ episodeId, document: edited }),
           SubmittedChangeVoice: ({ episodeId, input }) =>

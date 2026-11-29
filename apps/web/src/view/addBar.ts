@@ -5,6 +5,7 @@ import { Effect, Option, Schema } from "effect"
 import { ACCEPT, type BatchFile, isSending } from "~/core/batch"
 import { SPEEDS } from "~/core/voices"
 import { formatRate } from "~/lib/format"
+import { VoicePicker } from "~/playback/voicePreview"
 import { Picker, type PickerOption } from "~/ui/Picker"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
@@ -17,6 +18,8 @@ export interface AddBarProps {
   readonly isAdding: boolean
   readonly maybeAddError: Option.Option<string>
   readonly isReviewOn: boolean
+  readonly isMainPlaying: boolean
+  readonly origin: string
   readonly isDragging: boolean
   readonly canSubmit: boolean
   readonly speed: number
@@ -33,6 +36,7 @@ export const AddBarEvents = UiSchema.TaggedEnum({
   ChangedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
   RemovedFile: { key: Schema.Number },
   RetriedFile: { key: Schema.Number },
+  RequestedPauseMainPlayback: {},
   PickedVoice: { value: Schema.String },
   PickedVoiceSpeed: { value: Schema.String },
 })
@@ -158,18 +162,23 @@ export const AddBar = <M>(props: AddBarProps, h: Html.H<M>, emit: (e: AddBarEven
           })
           .value("")
           .on("change", ({ files }) => emit(AddBarEvents.ChangedFiles({ files }))),
-        Picker(h, {
-          key: "voice",
+        VoicePicker(h, {
+          key: `voice:${props.origin}`,
           props: {
-            label: `Voice: ${props.voiceName}`,
-            triggerText: props.voiceName,
-            triggerKind: "voice",
-            triggerClass: buttonClass({ size: "sm" }, "max-w-48"),
-            selectedValue: props.selectedVoiceId,
-            items: props.voiceOptions,
+            origin: props.origin,
+            isMainPlaying: props.isMainPlaying,
+            picker: {
+              label: `Voice: ${props.voiceName}`,
+              triggerText: props.voiceName,
+              triggerKind: "voice",
+              triggerClass: buttonClass({ size: "sm" }, "max-w-48"),
+              selectedValue: props.selectedVoiceId,
+              items: props.voiceOptions,
+            },
           },
           onEmit: {
             Picked: ({ value }) => emit(AddBarEvents.PickedVoice({ value })),
+            RequestedPauseMainPlayback: () => emit(AddBarEvents.RequestedPauseMainPlayback()),
           },
         }),
         Picker(h, {
@@ -182,9 +191,8 @@ export const AddBar = <M>(props: AddBarProps, h: Html.H<M>, emit: (e: AddBarEven
             selectedValue: String(props.speed),
             items: speedOptions,
           },
-          onEmit: {
-            Picked: ({ value }) => emit(AddBarEvents.PickedVoiceSpeed({ value })),
-          },
+          onEmit: (event) =>
+            event._tag === "Picked" ? emit(AddBarEvents.PickedVoiceSpeed({ value: event.value })) : undefined,
         }),
         Switch(h, {
           props: { checked: props.isReviewOn },

@@ -62,6 +62,8 @@ const editorProps = (
   episodeId: harbourDays.id,
   episodeTitle: harbourDays.title,
   document,
+  origin: "",
+  isMainPlaying: false,
   initialVoice: harbourDays.voice,
   initialSpeed: harbourDays.speed,
   voices: [heart, sarah],
@@ -180,7 +182,6 @@ describe("Narrate again", () => {
       s.expect(HtmlLocator.role("heading", { name: "Narrate again" })).toExist()
         .expect(HtmlLocator.role("textbox", { name: "Title" })).toBeAbsent()
         .expect(HtmlLocator.role("checkbox")).toBeAbsent()
-        .expect(HtmlLocator.role("combobox", { name: "Voice" })).toHaveValue(heart.id)
         .expect(HtmlLocator.role("button", { name: "Change voice & speed" })).toBeDisabled()
         .change(HtmlLocator.role("combobox", { name: "Speed" }), "1.2")
         .click(HtmlLocator.role("button", { name: "Change voice & speed" }))
@@ -225,6 +226,7 @@ describe("Narrate again", () => {
         openId: 1,
         episodeTitle: harbourDays.title,
         origin: "",
+        isMainPlaying: false,
         initialVoice: harbourDays.voice,
         initialSpeed: harbourDays.speed,
         voices: [heart],
@@ -272,14 +274,16 @@ describe("Narrate again", () => {
                 openId: 99,
                 episodeTitle: harbourDays.title,
                 origin: "",
+                isMainPlaying: false,
                 initialVoice: harbourDays.voice,
                 initialSpeed: harbourDays.speed,
-                voices: [heart, sarah],
+                voices: [{ ...heart, previewUrl: "/voice-previews/kokoro%3Aaf_heart?v=1" }, sarah],
                 submittingTarget: Option.none(),
                 maybeSubmitError: Option.none(),
               },
               onEmit: {
                 Closed: () => undefined,
+                RequestedPauseMainPlayback: () => undefined,
                 SubmittedNarrateText: () => undefined,
                 SubmittedChangeVoice: () => undefined,
                 ClearedSubmitError: () => undefined,
@@ -290,6 +294,11 @@ describe("Narrate again", () => {
       const legacyPlay = yield* HtmlPlay.make(LegacyHost, null).pipe(
         Effect.provide(Layer.mergeAll(legacyApi, TestHost.layer())),
       )
+      const voicePicker = HtmlLocator.role("button", { name: "Voice: Heart" })
+      yield* legacyPlay.expect(voicePicker).toBeDisabled(false)
+      yield* legacyPlay.click(voicePicker)
+      yield* legacyPlay.expect(HtmlLocator.role("menuitemcheckbox", { name: "Preview Heart" })).toExist()
+      yield* legacyPlay.click(HtmlLocator.role("menuitemradio", { name: "Heart" }))
       yield* legacyPlay.expect(Locator.text("Chapter text is not stored")).toExist()
       yield* legacyPlay.change(HtmlLocator.role("combobox", { name: "Speed" }), "1.2")
       yield* legacyPlay.expect(HtmlLocator.role("button", { name: "Change voice & speed" })).toBeDisabled(false)
@@ -304,6 +313,7 @@ describe("Narrate again", () => {
         openId: 1,
         episodeTitle: harbourDays.title,
         origin: "",
+        isMainPlaying: false,
         initialVoice: harbourDays.voice,
         initialSpeed: harbourDays.speed,
         voices: [heart],
@@ -346,7 +356,6 @@ describe("Narrate again", () => {
       const editor = yield* HtmlScene.make(NarrateAgainEditor, editorProps(Option.none()))
       editor
         .expect(Locator.text("Chapter text is not stored")).toExist()
-        .expect(HtmlLocator.role("combobox", { name: "Voice" })).toBeDisabled(false)
         .expect(HtmlLocator.role("button", { name: "Narrate chapter edits" })).toBeAbsent()
         .change(HtmlLocator.role("combobox", { name: "Speed" }), "1.1")
         .expect(HtmlLocator.role("button", { name: "Change voice & speed" })).toBeDisabled(false)
@@ -553,6 +562,7 @@ describe("Narrate again", () => {
                 openId: 1,
                 episodeTitle: harbourDays.title,
                 origin: "",
+                isMainPlaying: false,
                 initialVoice: harbourDays.voice,
                 initialSpeed: harbourDays.speed,
                 voices: hasVoices ? [heart, sarah] : [],
@@ -561,6 +571,7 @@ describe("Narrate again", () => {
               },
               onEmit: {
                 Closed: () => undefined,
+                RequestedPauseMainPlayback: () => undefined,
                 SubmittedNarrateText: () => undefined,
                 SubmittedChangeVoice: () => undefined,
                 ClearedSubmitError: () => undefined,

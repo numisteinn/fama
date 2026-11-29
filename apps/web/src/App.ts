@@ -133,6 +133,7 @@ export const AppComponent = Html.component({
         value: voice.id,
         name: voice.name,
         group: languageName(voice.language),
+        previewUrl: voice.previewUrl,
       })),
     ]
 
@@ -147,6 +148,8 @@ export const AppComponent = Html.component({
                 isAdding: model.isAdding,
                 maybeAddError: model.maybeAddError,
                 isReviewOn: model.isReviewOn,
+                isMainPlaying,
+                origin: model.connection.origin,
                 isDragging: model.fileDragDepth > 0,
                 canSubmit: toDraft(model)._tag !== "Empty",
                 speed: model.speed,
@@ -164,6 +167,7 @@ export const AppComponent = Html.component({
                   ChangedFiles: ({ files }) => AppMessage.ChangedFileInput({ files }),
                   RemovedFile: ({ key }) => AppMessage.ClickedRemoveFile({ key }),
                   RetriedFile: ({ key }) => AppMessage.ClickedRetryFile({ key }),
+                  RequestedPauseMainPlayback: () => AppMessage.RequestedPauseMainPlayback(),
                   PickedVoice: ({ value }) => AppMessage.PickedVoice({ value }),
                   PickedVoiceSpeed: ({ value }) => AppMessage.PickedVoiceSpeed({ value }),
                 }),
@@ -214,6 +218,7 @@ export const AppComponent = Html.component({
                 openId,
                 episodeTitle: episode.title,
                 origin: model.connection.origin,
+                isMainPlaying,
                 initialVoice: episode.voice,
                 initialSpeed: episode.speed,
                 voices: model.voices,
@@ -226,6 +231,7 @@ export const AppComponent = Html.component({
               },
               onEmit: {
                 Closed: () => AppMessage.ClosedSubScreen(),
+                RequestedPauseMainPlayback: () => AppMessage.RequestedPauseMainPlayback(),
                 SubmittedNarrateText: ({ episodeId: id, document }) =>
                   AppMessage.SubmittedNarrateAgainText({ episodeId: id, document }),
                 SubmittedChangeVoice: ({ episodeId: id, input }) =>
