@@ -10,6 +10,7 @@ from urllib.parse import quote
 import httpx
 
 from fama_worker.model import Cover, Document, TextSource, UrlSource, VoiceRef
+from fama_worker.pronounce import PronunciationRule
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 RETRIES = 5
@@ -29,6 +30,11 @@ class FileRef:
     content_type: str
 
 
+def _parse_pronunciations(data: dict) -> tuple[PronunciationRule, ...]:
+    return tuple(PronunciationRule(r["term"], r["spoken"], r["language"], r["caseSensitive"])
+                 for r in data.get("pronunciations", ()))
+
+
 @dataclass(frozen=True)
 class ClaimedJob:
     episode_id: str
@@ -40,6 +46,7 @@ class ClaimedJob:
     voice: VoiceRef | None
     speed: float
     chapters: dict[int, str]
+    pronunciations: tuple[PronunciationRule, ...] = ()
 
     @staticmethod
     def parse(data: dict) -> ClaimedJob:
@@ -63,6 +70,7 @@ class ClaimedJob:
             voice=VoiceRef.parse(data["voice"]) if data["voice"] else None,
             speed=float(data["speed"]),
             chapters={entry["index"]: entry["inputHash"] for entry in data["chapters"]},
+            pronunciations=_parse_pronunciations(data),
         )
 
 
@@ -73,6 +81,7 @@ class ClaimedSample:
     document_path: str
     voice: VoiceRef
     speed: float
+    pronunciations: tuple[PronunciationRule, ...] = ()
 
     @property
     def params(self) -> dict[str, str]:
@@ -87,8 +96,11 @@ def parse_work(data: dict) -> Work:
         case "Narrate":
             return ClaimedJob.parse(data)
         case "Sample":
-            return ClaimedSample(data["episodeId"], data["leaseToken"], data["documentPath"],
-                                 VoiceRef.parse(data["voice"]), float(data["speed"]))
+            return ClaimedSample(
+                episode_id=data["episodeId"], lease_token=data["leaseToken"], document_path=data["documentPath"],
+                voice=VoiceRef.parse(data["voice"]), speed=float(data["speed"]),
+                pronunciations=_parse_pronunciations(data),
+            )
         case tag:
             raise ApiError(f"Unknown work tag {tag!r}")
 

@@ -13,6 +13,7 @@ from fama_worker.engines import get_engine
 from fama_worker.model import Document, VoiceRef
 from fama_worker.normalize import normalize
 from fama_worker.pipeline import ChapterPlan, Plan, render_chapter
+from fama_worker.pronounce import PronunciationRule, apply_to_segments
 
 TARGET_CHARS = 300
 
@@ -45,11 +46,13 @@ def sample_text(document: Document) -> str:
     raise ValueError("The Document has no body text to read.")
 
 
-def make_sample(document: Document, voice: VoiceRef, speed: float, path: Path) -> tuple[float, float]:
+def make_sample(document: Document, voice: VoiceRef, speed: float, path: Path, *,
+                pronunciations: tuple[PronunciationRule, ...] = ()) -> tuple[float, float]:
     started = time.monotonic()
     engine = get_engine(voice.engine)
     text = sample_text(document)
-    body = tuple(segments(text, engine.max_chars, lambda part: normalize(part, document.language)))
+    body = segments(text, engine.max_chars, lambda part: normalize(part, document.language))
+    body = apply_to_segments(body, pronunciations, document.language)
     chapter = ChapterPlan(0, document.title, (), body)
     rendered, _ = render_chapter(chapter, Plan(document, voice, speed, (chapter,)), engine, ChunkCache())
     encoding = time.monotonic()

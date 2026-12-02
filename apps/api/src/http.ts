@@ -13,6 +13,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { AccountRepo } from "./account-repo.ts"
 import { EpisodeRepo } from "./episode-repo.ts"
 import { keys, MediaStore } from "./media-store.ts"
+import { PronunciationRepo } from "./pronunciation-repo.ts"
 import { featureRoutes } from "./routes/all.ts"
 import { api, BadRequest, BlobParams, IdParams, json, noContent, putBody, webRequest, worker } from "./routes/kit.ts"
 import { provisionalTitle } from "./routes/upload.ts"
@@ -145,7 +146,9 @@ const workerRoutes = HttpRouter.addAll([
         const body = yield* HttpServerRequest.schemaBodyJson(ClaimRequest)
         const samples = yield* SampleRepo
         const work = yield* (yield* EpisodeRepo).claim(body.workerId, body.voices, samples.claim)
-        return work === null ? noContent : json({ work })
+        if (work === null) return noContent
+        const pronunciations = yield* (yield* PronunciationRepo).forEpisode(work.episodeId)
+        return json({ work: { ...work, pronunciations } })
       }),
     ),
   ),

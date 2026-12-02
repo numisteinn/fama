@@ -4,11 +4,12 @@ import * as BookmarkRepo from "./bookmark-repo.ts"
 import * as EpisodeOrganize from "./episode-organize.ts"
 import * as EpisodeRepo from "./episode-repo.ts"
 import * as MediaStore from "./media-store.ts"
+import * as PronunciationRepo from "./pronunciation-repo.ts"
 import * as QueueRepo from "./queue-repo.ts"
 import * as SampleRepo from "./sample-repo.ts"
 import * as VoicePreviewRepo from "./voice-preview-repo.ts"
 
-export const TABLES = ["timings", "samples", "progress", "chapters", "bookmarks", "queue_items", "episodes", "tokens", "users", "voices"] as const
+export const TABLES = ["timings", "samples", "progress", "chapters", "bookmarks", "queue_items", "pronunciations", "episodes", "tokens", "users", "voices"] as const
 
 export const repoLayers = Layer.mergeAll(
   AccountRepo.layer,
@@ -16,6 +17,7 @@ export const repoLayers = Layer.mergeAll(
   EpisodeOrganize.layer,
   EpisodeRepo.layer,
   MediaStore.layer,
+  PronunciationRepo.layer,
   QueueRepo.layer,
   SampleRepo.layer,
   VoicePreviewRepo.layer,

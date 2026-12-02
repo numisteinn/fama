@@ -1,18 +1,20 @@
 import { Effect, Schema } from "effect"
 import { EpisodeId, LeaseToken, UserId, VoiceRef, WorkerId } from "./ids.ts"
+import { ClaimPronunciations } from "./pronunciation.ts"
 import { ClaimedSample } from "./sample.ts"
 import { InputHash, NarratedChapter } from "./stale.ts"
 
 export * from "./bookmark.ts"
 export * from "./connect.ts"
+export * from "./document.ts"
 export * from "./ids.ts"
 export * from "./organize.ts"
+export * from "./pronunciation.ts"
 export * from "./queue.ts"
 export * from "./review.ts"
 export * from "./sample.ts"
 export * from "./stale.ts"
 export * from "./timing.ts"
-export * from "./document.ts"
 export * from "./upload.ts"
 export * from "./voice-preview.ts"
 
@@ -222,6 +224,7 @@ export const ClaimedJob = Schema.Struct({
   speed: Schema.Number,
   /** Chapters with known inputs. The worker reads their audio when its inputs match. */
   chapters: Schema.Array(NarratedChapter),
+  pronunciations: ClaimPronunciations,
 })
 export interface ClaimedJob extends Schema.Schema.Type<typeof ClaimedJob> {}
 

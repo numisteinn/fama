@@ -44,6 +44,9 @@ Every episode has one owner, a user. There are three credentials, and each opens
 | `POST /api/episodes/:id/bookmarks` | `CreateBookmark` `{ chapterIndex, offsetMs, endOffsetMs?, quote, note? }` | `201 Bookmark` or `404` |
 | `PATCH /api/bookmarks/:id` | `UpdateBookmark` `{ note }` | `200 Bookmark` or `404` |
 | `DELETE /api/bookmarks/:id` | | `204` or `404` |
+| `GET /api/pronunciations` | | `200 PronunciationList` `{ rules: PronunciationRule[] }` |
+| `PUT /api/pronunciations` | `UpsertPronunciation` `{ term, spoken, language?, caseSensitive? }` | `200 PronunciationRule`, or `400` for invalid input or a new rule past the limit |
+| `DELETE /api/pronunciations/:id` | | `204` for an owned rule, or `404` |
 | `GET /api/queue` | | `200 Queue` |
 | `PUT /api/queue` | `ReplaceQueue` `{ episodeIds }` | `200 Queue` after replacing Up Next |
 | `POST /api/queue/items` | `AddQueueItem` `{ episodeId, placement }` | `200 Queue` after inserting or moving the Episode |
@@ -138,6 +141,15 @@ A Voice preview is a short AAC clip of the Voice introducing itself in its own l
 - Each upload replaces the stored clip and publishes a new revision. The query parameter is a cache key. A request that reaches the origin reads the current clip.
 - Run `fama previews --api <origin> --token <worker token>` from the Worker environment to register local Voices and fill in their missing previews. Add `--all` to regenerate all local previews or `--voice <engine:voiceId>` to regenerate one.
 
+## Pronunciation dictionary
+
+Each User can store up to 500 Pronunciation rules. A `PronunciationRule` is `{ id, term, spoken, language, caseSensitive, createdAt, updatedAt }`. The list sorts by `term` using SQLite `NOCASE`, then by `id`.
+
+- `PUT` trims `term` and `spoken`. The limits after trimming are 1–120 UTF-16 code units for `term` and 1–200 for `spoken`. `language` is null or starts with two letters and can include hyphen-separated subtags of 1–8 letters or digits. The API trims and lowercases it. The defaults are `language: null` and `caseSensitive: false`.
+- `PUT` identifies a rule by the exact trimmed `term` and normalized `language`. It updates a matching rule and keeps its `id` and `createdAt`. Repeating the same write also keeps `updatedAt`. At the limit, updates still work.
+- The Worker uses rules for the Document's primary language or for all languages (`null`). For example, a rule for `en` applies to an `en-US` Document. It matches terms with Unicode word boundaries in `Segment.spoken` after segmentation. When terms overlap at the same position, the longest wins. For ties, case-sensitive rules take priority, then language-specific rules.
+- Rule changes take effect for new claims. Existing audio stays available. To apply a rule to a Ready Episode, queue it with Narrate again. An existing Ready Sample keeps its audio.
+
 ## Samples
 
 A Sample lets the User hear a Voice read the first body paragraph of the Episode’s Document at the Episode’s speed. The Worker takes up to about 300 characters. It cuts at a sentence end when possible. All Voices read the same passage.
@@ -231,10 +243,12 @@ Rules:
 
 - `claim` takes work of all Users. It also registers any Voices sent for `GET /api/voices`. The Worker sends its Voices on the first claim and refreshes them once a minute while it polls.
 - `Work` is `{ _tag: "Sample", ...ClaimedSample }` or `{ _tag: "Narrate", ...ClaimedJob }`. The API gives the oldest claimable Sample first. Then it searches for the oldest `Queued` Job or a `Running` Job with a heartbeat at least 10 minutes old.
-- `ClaimedSample` is `{ episodeId, voice, leaseToken, documentPath, speed }`. Sample work uses a separate lease that expires after two minutes and has no heartbeat. A call with an expired or replaced lease gets `409`. Repeating a successful clip upload or failure report with the same lease gets `204`. A Worker that lacks the selected Voice fails that Sample and continues to the next claim.
-- `ClaimedJob` is `{ episodeId, leaseToken, source, sourcePath, documentPath, coverPath, voice, speed, chapters: [{ index, inputHash }] }`. The list covers Chapters with a known hash. The worker downloads the published audio for matching hashes, then narrates any missing or stale Chapters.
+- `ClaimedSample` is `{ episodeId, voice, leaseToken, documentPath, speed, pronunciations }`. Sample work uses a separate lease that expires after two minutes and has no heartbeat. A call with an expired or replaced lease gets `409`. Repeating a successful clip upload or failure report with the same lease gets `204`. A Worker that lacks the selected Voice fails that Sample and continues to the next claim.
+- `ClaimedJob` is `{ episodeId, leaseToken, source, sourcePath, documentPath, coverPath, voice, speed, chapters: [{ index, inputHash }], pronunciations }`. The list covers Chapters with a known hash. The worker downloads the published audio for matching hashes, then narrates any missing or stale Chapters.
+- `pronunciations` is the Episode owner's array of `ClaimPronunciation` records `{ term, spoken, language, caseSensitive }`. A claim from an older API can omit it. The Worker treats that as an empty array.
 - `sourcePath` is set for a File or a Url with uploaded bytes. For an uploaded Url, the worker extracts the bytes by Content-Type and uses the URL as the HTML base URL. It makes no web requests for the page or its cover. For a Url without uploaded bytes, `sourcePath` is `null` and the worker fetches the page.
 - The Worker computes `inputHash` as lowercase SHA-256 hex of the UTF-8 JSON array `["chapter-v1", index, chapterTitle, chapterText, documentTitle, author, language, voice, speed, modelVersion]`, serialized with Python `json.dumps` and a float speed. Titles, author, and language are used in narration or audio tags. `chapterText` is the text in the stored Document before normalization. The API stores and returns the hash. The Worker owns the engine model version.
+- When a Chapter uses a Pronunciation rule, the Worker uses `"chapter-v2"` as the first array entry and appends the SHA-256 digest of the sorted rules that matched and an empty string reserved for an LLM key. Chapters with no matches keep the `"chapter-v1"` format.
 - `documentPath` is the path of `GET .../document`, or `null` when the episode has no stored Document. With `null`, the worker extracts the source, uploads the cover (if the source has one), and then uploads the Document. With a path, the worker reads the stored Document and does not extract. `coverPath` is the path of `GET .../cover`, or `null` when the episode has no cover. The worker reads the cover back to put it in the book file.
 - The worker uploads the cover before the Document and sends its selected voice in the optional `voice` query field on the Document upload. The API saves the metadata with the Document. The worker takes its next claim when the upload returns `next: "Review"`. It continues on the same lease for `next: "Narrate"`.
 - A repeated Document upload after the job stops in `Review` gets `409` and leaves the selected Document in place.

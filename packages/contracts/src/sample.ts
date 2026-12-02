@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { EpisodeId, LeaseToken, VoiceRef } from "./ids.ts"
+import { ClaimPronunciations } from "./pronunciation.ts"
 
 /**
  * A voice that can have a Sample: `engine:voiceId`, each part of letters, digits, `_` and `-`. The voice is the
@@ -49,6 +50,7 @@ export const ClaimedSample = Schema.Struct({
   /** API path to GET the stored Document. */
   documentPath: Schema.String,
   speed: Schema.Number,
+  pronunciations: ClaimPronunciations,
 })
 export interface ClaimedSample extends Schema.Schema.Type<typeof ClaimedSample> {}
 

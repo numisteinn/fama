@@ -169,7 +169,7 @@ def narrate_document(api: Api, job: ClaimedJob, document: Document, heartbeat: H
         log(f"{job.episode_id}: reused chapter {index}")
 
     book = narrate(document, voice, job.speed, workdir, reporter=JobReporter(api, job, heartbeat),
-                   stored_hashes=job.chapters, fetch_chapter=reuse)
+                   stored_hashes=job.chapters, fetch_chapter=reuse, pronunciations=job.pronunciations)
     heartbeat.update(stage="uploading", done=0, total=1)
     _upload_book(api, job, book.path)
     heartbeat.update(stage="uploading", done=1, total=1)
@@ -220,7 +220,8 @@ def process_sample(api: Api, sample: ClaimedSample, voices: set[str]) -> None:
         document = api.sample_document(sample)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.m4a"
-            synthesize_s, encode_s = make_sample(document, sample.voice, sample.speed, path)
+            synthesize_s, encode_s = make_sample(document, sample.voice, sample.speed, path,
+                                                 pronunciations=sample.pronunciations)
             api.put_sample(sample, path)
         log(f"{label} ready in {time.monotonic() - started:.3f}s "
             f"(render {synthesize_s:.3f}s, encode {encode_s:.3f}s)")

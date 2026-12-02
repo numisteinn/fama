@@ -3,6 +3,7 @@ import { bookmarkRoutes } from "./bookmark.ts"
 import { chapterRoutes } from "./chapter.ts"
 import { documentRoutes } from "./document.ts"
 import { organizeRoutes } from "./organize.ts"
+import { pronunciationRoutes } from "./pronunciation.ts"
 import { publicRoutes } from "./public.ts"
 import { queueRoutes } from "./queue.ts"
 import { reviewRoutes } from "./review.ts"
@@ -17,6 +18,7 @@ export const featureRoutes = Layer.mergeAll(
   chapterRoutes,
   documentRoutes,
   organizeRoutes,
+  pronunciationRoutes,
   publicRoutes,
   queueRoutes,
   reviewRoutes,

@@ -14,7 +14,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -26,6 +26,7 @@ from fama_worker.chunk import Segment, segments
 from fama_worker.engines import Engine, get_engine
 from fama_worker.model import Audio, Document, VoiceRef
 from fama_worker.normalize import normalize
+from fama_worker.pronounce import PronunciationRule, apply_to_segments, filter_rules, rules_digest
 
 # Silence after a Segment, on top of the silence the engine ends each call with.
 SEGMENT_GAP_S = 0.2
@@ -42,6 +43,7 @@ class ChapterPlan:
     title: str
     intro: tuple[Segment, ...]  # spoken titles, followed by a longer pause
     body: tuple[Segment, ...]
+    pronunciation_digest: str = ""
 
 
 @dataclass(frozen=True)
@@ -115,7 +117,7 @@ def _sentence(text: str) -> str:
 
 
 def plan(document: Document, voice: VoiceRef, speed: float, engine: Engine, *,
-         skip: Collection[int] = ()) -> Plan:
+         skip: Collection[int] = (), pronunciations: tuple[PronunciationRule, ...] = ()) -> Plan:
     def speak(text: str) -> str:
         return normalize(text, document.language)
 
@@ -137,7 +139,10 @@ def plan(document: Document, voice: VoiceRef, speed: float, engine: Engine, *,
             for line in lines
             for s in segments(line, engine.max_chars, speak)
         )
-        chapters.append(ChapterPlan(index, chapter.title, intro, body))
+        used: set[PronunciationRule] = set()
+        rewritten = apply_to_segments(intro + body, pronunciations, document.language, used=used)
+        chapters.append(ChapterPlan(index, chapter.title, rewritten[:len(intro)], rewritten[len(intro):],
+                                    rules_digest(used)))
     return Plan(document, voice, speed, tuple(chapters))
 
 
@@ -199,27 +204,38 @@ def write_timing(timed: tuple[Timed, ...], path: Path) -> None:
     ]}, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def chapter_input_hash(document: Document, index: int, voice: VoiceRef, speed: float, model_version: str) -> str:
+def chapter_input_hash(document: Document, index: int, voice: VoiceRef, speed: float, model_version: str,
+                       pronunciation_digest: str = "", llm_key: str = "") -> str:
     chapter = document.chapters[index]
-    payload = json.dumps([
+    inputs = [
         "chapter-v1", index, chapter.title, chapter.text, document.title, document.author, document.language,
         str(voice), float(speed), model_version,
-    ])
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    ]
+    if pronunciation_digest or llm_key:
+        inputs[0] = "chapter-v2"
+        inputs.extend([pronunciation_digest, llm_key])
+    return hashlib.sha256(json.dumps(inputs).encode("utf-8")).hexdigest()
 
 
 def narrate(document: Document, voice: VoiceRef, speed: float, out_dir: Path, *,
             reporter: Reporter | None = None, cache: ChunkCache | None = None,
             stored_hashes: Mapping[int, str] | None = None,
-            fetch_chapter: Callable[[int, Path], None] | None = None) -> Book:
+            fetch_chapter: Callable[[int, Path], None] | None = None,
+            pronunciations: tuple[PronunciationRule, ...] = ()) -> Book:
     """Narrate stale or missing chapters and assemble a book from new and reused audio."""
     reporter = reporter or SilentReporter()
     cache = cache or ChunkCache()
     engine = get_engine(voice.engine)
-    hashes = [chapter_input_hash(document, i, voice, speed, engine.model_version)
+    applicable = filter_rules(pronunciations, document.language)
+    # When a dictionary can apply, plan first to find the rules used by each Chapter. With no applicable rules,
+    # matching Chapters still skip segmentation entirely.
+    rewritten = plan(document, voice, speed, engine, pronunciations=applicable) if applicable else None
+    hashes = [chapter_input_hash(document, i, voice, speed, engine.model_version,
+                                 rewritten.chapters[i].pronunciation_digest if rewritten is not None else "")
               for i in range(len(document.chapters))]
     reused = {i for i, digest in enumerate(hashes) if stored_hashes and stored_hashes.get(i) == digest}
-    the_plan = plan(document, voice, speed, engine, skip=reused)
+    the_plan = (plan(document, voice, speed, engine, skip=reused) if rewritten is None else
+                replace(rewritten, chapters=tuple(c for c in rewritten.chapters if c.index not in reused)))
     to_render = iter(the_plan.chapters)
     directory = out_dir / slug(document.title)
     directory.mkdir(parents=True, exist_ok=True)

@@ -6,6 +6,7 @@ import { clientUser, requireWorker, type User } from "../auth.ts"
 import { MediaStore } from "../media-store.ts"
 
 export class BadRequest extends Schema.TaggedError<BadRequest>()("BadRequest", { message: Schema.String }) {}
+export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { message: Schema.String }) {}
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", {}) {}
 /** The episode exists, but the object the route serves was never stored. */
 export class NotStored extends Schema.TaggedError<NotStored>()("NotStored", { message: Schema.String }) {}
