@@ -30,7 +30,7 @@ import {
 } from "@fama/contracts"
 import { Schema } from "effect"
 import { File } from "expo-file-system"
-import { apiTransport, type Connection } from "./apiTransport"
+import { ApiError, apiTransport, type Connection } from "./apiTransport"
 import { submitLink } from "./fetchPage"
 
 export { ApiError, normalizeServerUrl, type Connection } from "./apiTransport"

@@ -41,7 +41,7 @@ const enqueue = (model: AppModel, operation: QueueOperation): StepReturn => ({
 })
 
 export const requestQueue: Step = (model) =>
-  model.queue.pending.some((operation) => operation._tag === "Fetch")
+  model.authAction === "verify" || model.queue.pending.some((operation) => operation._tag === "Fetch")
     ? { model }
     : enqueue(model, QueueOperation.Fetch())
 

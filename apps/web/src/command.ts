@@ -7,26 +7,25 @@ import {
   EpisodeList,
   EpisodeProgress,
   StartReview,
-  UpsertPronunciation,
   VoiceList,
   VoiceRef,
 } from "@fama/contracts"
-import { Command, Component, UiSchema } from "@effect/ui"
+import { Command, Component } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
 import { Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { authCommandsLayer, type AuthCommandServices } from "~/authCommands"
 import { CreateBookmark, DeleteBookmark, FetchBookmarks, UpdateBookmarkNote } from "~/bookmarkCommands"
-import {
-  ApiFailure, Connection, deletePronunciation, episodePath, fetchPronunciations, putProgress, send, sendJson,
-  upsertPronunciation,
-} from "~/core/api"
+import { ApiFailure, Connection, episodePath, putProgress, send, sendJson } from "~/core/api"
 import { AUTO_ARCHIVE_KEY, PROGRESS_PREFIX, storedProgress } from "~/core/flags"
 import { SetEpisodeProgress, UpdateEpisode } from "~/libraryOrganizeCommands"
+import { RequestPronunciations } from "~/pronunciationCommands"
 import { type QueueCommandServices, queueCommandLayers } from "~/queueCommands"
 import { AppMessage } from "~/message"
 import { FamaConnection } from "~/core/services"
 import { AddTextRef, DeleteConfirmRef } from "~/ui/refs"
+
+export { RequestPronunciations }
 
 export const focusAddText = () => HtmlCommand.focus(AddTextRef, () => Component.noop)
 
@@ -66,29 +65,6 @@ export class FetchVoices extends Command.Service<FetchVoices>()("app/FetchVoices
           Effect.catch(() => Effect.succeed(AppMessage.FailedFetchVoices())),
         )
     }),
-  )
-}
-
-const PronunciationRequest = UiSchema.TaggedEnum({
-  Fetch: {}, Upsert: { input: UpsertPronunciation }, Delete: { id: Schema.String },
-})
-
-export class RequestPronunciations extends Command.Service<RequestPronunciations>()("app/RequestPronunciations", {
-  args: { connection: Connection, generation: Schema.Number, request: PronunciationRequest },
-  success: AppMessage,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.map(HttpClient.HttpClient, (client) => ({ connection, generation, request }) =>
-      PronunciationRequest.match(request, {
-        Fetch: () => Effect.map(fetchPronunciations(connection), ({ rules }) =>
-          AppMessage.SucceededFetchPronunciations({ generation, rules })),
-        Upsert: ({ input }) => Effect.map(upsertPronunciation(connection, input), (rule) =>
-          AppMessage.SucceededUpsertPronunciation({ generation, rule })),
-        Delete: ({ id }) => Effect.as(deletePronunciation(connection, id), AppMessage.SucceededDeletePronunciation({ generation, id })),
-      }).pipe(
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.catch((failure) => Effect.succeed(AppMessage.FailedPronunciationRequest({ generation, failure }))),
-      )),
   )
 }
 

@@ -2,14 +2,8 @@ import { AddQueueItem as AddQueueItemInput, EpisodeId, ReplaceQueue as ReplaceQu
 import { Command } from "@effect/ui"
 import { Effect, Schema } from "effect"
 import { HttpClient } from "effect/http"
-import {
-  type ApiFailure,
-  Connection,
-  addQueueItem,
-  fetchQueue,
-  removeQueueItem,
-  replaceQueue,
-} from "~/core/api"
+import { type ApiFailure, Connection } from "~/core/api"
+import { addQueueItem, fetchQueue, removeQueueItem, replaceQueue } from "~/core/featureApi"
 import { AppMessage } from "~/message"
 
 const target = { connection: Connection, generation: Schema.Number }

@@ -100,6 +100,7 @@ describe("web Pronunciation dictionary", () => {
       maybeVoice: closed.maybeVoice,
       speed: closed.speed,
       rate: closed.rate,
+      autoArchiveOnFinish: closed.autoArchiveOnFinish,
     })).model
     const fresh = updateApp(changed, AppMessage.RequestedOpenPronunciations()).model
     const previous = updateApp(fresh, AppMessage.SucceededFetchPronunciations({ generation: 0, rules: [rule] })).model

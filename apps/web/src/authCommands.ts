@@ -1,7 +1,8 @@
 import { Command } from "@effect/ui"
 import { Effect, Layer, Schema } from "effect"
 import { HttpClient } from "effect/http"
-import { ApiToken, Connection, fetchAuthConfig, logoutClientToken, startEmailAuth, verifyEmailAuth } from "~/core/api"
+import { ApiToken, Connection } from "~/core/api"
+import { fetchAuthConfig, logoutClientToken, startEmailAuth, verifyEmailAuth } from "~/core/featureApi"
 import { AppMessage } from "~/message"
 
 export class FetchAuthConfig extends Command.Service<FetchAuthConfig>()("auth/FetchConfig", {

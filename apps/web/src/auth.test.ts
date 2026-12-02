@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest"
 import { FetchAuthConfig, LogoutClient, SendEmailLink, VerifyEmailLink } from "~/authCommands"
 import { loginLink } from "~/authUpdate"
 import { FetchEpisodes, FetchVoices, StoreConnection } from "~/command"
+import { FetchQueue } from "~/queueCommands"
 import { SignInDialog, type SignInProps } from "~/components/SignInDialog"
 import { apiToken } from "~/core/api"
 import { baseModel, connection, defaultFlags, harbourDays, withEpisodes } from "~/fixture"
@@ -23,7 +24,7 @@ const describeCommands = (commands: ReadonlyArray<AppCommand>) => commands.map((
 describe("managed sign-in", () => {
   test("a saved Client token starts Library requests without any auth config request", () => {
     const { model, commands } = initApp(defaultFlags())
-    expect(commands.map((command) => command.name)).toEqual([FetchEpisodes.key, FetchVoices.key, "HtmlCommand.focus"])
+    expect(commands.map((command) => command.name)).toEqual([FetchEpisodes.key, FetchQueue.key, FetchVoices.key, "HtmlCommand.focus"])
     expect(model.authConfig).toBeNull()
 
     const opened = updateApp(model, AppMessage.RequestedOpenSettings())
@@ -51,7 +52,7 @@ describe("managed sign-in", () => {
     const token = apiToken("minted-token")
     const verified = updateApp(model, AppMessage.FinishedEmailVerify({ generation: 0, token, error: null }))
     expect(verified.model.connection).toEqual({ origin: "", token })
-    expect(verified.commands.map((command) => command.name)).toEqual([StoreConnection.key, FetchEpisodes.key, FetchVoices.key])
+    expect(verified.commands.map((command) => command.name)).toEqual([StoreConnection.key, FetchEpisodes.key, FetchQueue.key, FetchVoices.key])
   })
 
   test("email submit and logout use the current server, and logout clears the token and Library", () => {

@@ -23,9 +23,7 @@ export default function PlayerScreen() {
   const timer = useSleepTimer()
   const [panel, setPanel] = useState<PlayerPanel>("art")
   const reading = panel === "reader"
-  const showChapters = panel === "chapters"
-  const showBookmarks = panel === "bookmarks"
-  const showQueue = panel === "queue"
+  const togglePanel = (target: PlayerPanel) => setPanel(panel === target ? "art" : target)
   const [stageHeight, setStageHeight] = useState(0)
 
   if (!episode) {
@@ -59,33 +57,12 @@ export default function PlayerScreen() {
           router.dismiss()
           router.navigate({ pathname: "/library/narrate-again", params: { id: episode.id } })
         }} />
-        <Tap
-          style={[styles.iconButton, showQueue && styles.iconButtonOn]}
-          accessibilityRole="button"
-          accessibilityLabel={showQueue ? "Hide Up Next" : "Up Next"}
-          accessibilityState={{ selected: showQueue }}
-          onPress={() => setPanel(showQueue ? "art" : "queue")}
-        >
-          <Icon name="text.line.first.and.arrowtriangle.forward" size={22} color={showQueue ? colors.onAccent : colors.text} />
-        </Tap>
-        <Tap
-          style={[styles.iconButton, showChapters && styles.iconButtonOn]}
-          accessibilityRole="button"
-          accessibilityLabel={showChapters ? "Hide chapters" : "Chapters"}
-          accessibilityState={{ selected: showChapters }}
-          onPress={() => setPanel(showChapters ? "art" : "chapters")}
-        >
-          <Icon name="list.bullet" size={22} color={showChapters ? colors.onAccent : colors.text} />
-        </Tap>
-        <Tap
-          style={[styles.iconButton, showBookmarks && styles.iconButtonOn]}
-          accessibilityRole="button"
-          accessibilityLabel={showBookmarks ? "Hide Bookmarks" : "Bookmarks"}
-          accessibilityState={{ selected: showBookmarks }}
-          onPress={() => setPanel(showBookmarks ? "art" : "bookmarks")}
-        >
-          <Icon name="text.badge.star" size={22} color={showBookmarks ? colors.onAccent : colors.text} />
-        </Tap>
+        <PanelToggleButton active={panel === "queue"} label="Up Next" hideLabel="Hide Up Next"
+          icon="text.line.first.and.arrowtriangle.forward" onPress={() => togglePanel("queue")} />
+        <PanelToggleButton active={panel === "chapters"} label="Chapters" hideLabel="Hide chapters"
+          icon="list.bullet" onPress={() => togglePanel("chapters")} />
+        <PanelToggleButton active={panel === "bookmarks"} label="Bookmarks" hideLabel="Hide Bookmarks"
+          icon="text.badge.star" onPress={() => togglePanel("bookmarks")} />
       </View>
 
       <View style={styles.stage} onLayout={(event) => setStageHeight(event.nativeEvent.layout.height)}>
@@ -128,6 +105,32 @@ export default function PlayerScreen() {
 
       <PlayerTools episode={episode} status={status} timer={timer} />
     </View>
+  )
+}
+
+function PanelToggleButton({
+  active,
+  label,
+  hideLabel,
+  icon,
+  onPress,
+}: {
+  active: boolean
+  label: string
+  hideLabel: string
+  icon: Parameters<typeof Icon>[0]["name"]
+  onPress: () => void
+}) {
+  return (
+    <Tap
+      style={[styles.iconButton, active && styles.iconButtonOn]}
+      accessibilityRole="button"
+      accessibilityLabel={active ? hideLabel : label}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+    >
+      <Icon name={icon} size={22} color={active ? colors.onAccent : colors.text} />
+    </Tap>
   )
 }
 

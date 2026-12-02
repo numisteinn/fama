@@ -1,6 +1,5 @@
 import { Option, Redacted } from "effect"
 import type { Html } from "@effect/ui/html"
-import { Option } from "effect"
 import { PronunciationDialog } from "~/components/PronunciationDialog"
 import { SettingsDialog } from "~/components/SettingsDialog"
 import { emptyBookmarks } from "~/core/bookmarks"
