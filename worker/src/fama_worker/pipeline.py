@@ -21,9 +21,10 @@ from typing import Literal, Protocol
 import numpy as np
 
 from fama_worker import audio
-from fama_worker.cache import ChunkCache, chunk_key
+from fama_worker.cache import ChunkCache, chunk_key, default_cache_dir
 from fama_worker.chunk import Segment, segments
 from fama_worker.engines import Engine, get_engine
+from fama_worker.is_llm import IcelandicLlmConfig, apply_icelandic_llm, is_icelandic
 from fama_worker.model import Audio, Document, VoiceRef
 from fama_worker.normalize import normalize
 from fama_worker.pronounce import PronunciationRule, apply_to_segments, filter_rules, rules_digest
@@ -117,7 +118,11 @@ def _sentence(text: str) -> str:
 
 
 def plan(document: Document, voice: VoiceRef, speed: float, engine: Engine, *,
-         skip: Collection[int] = (), pronunciations: tuple[PronunciationRule, ...] = ()) -> Plan:
+         skip: Collection[int] = (), pronunciations: tuple[PronunciationRule, ...] = (),
+         icelandic_llm: IcelandicLlmConfig | None = None, cache_dir: Path | None = None) -> Plan:
+    if not is_icelandic(document.language):
+        icelandic_llm = None
+
     def speak(text: str) -> str:
         return normalize(text, document.language)
 
@@ -140,7 +145,10 @@ def plan(document: Document, voice: VoiceRef, speed: float, engine: Engine, *,
             for s in segments(line, engine.max_chars, speak)
         )
         used: set[PronunciationRule] = set()
-        rewritten = apply_to_segments(intro + body, pronunciations, document.language, used=used)
+        spoken = intro + body
+        if icelandic_llm is not None:
+            spoken = apply_icelandic_llm(spoken, document.language, icelandic_llm, cache_dir or default_cache_dir())
+        rewritten = apply_to_segments(spoken, pronunciations, document.language, used=used)
         chapters.append(ChapterPlan(index, chapter.title, rewritten[:len(intro)], rewritten[len(intro):],
                                     rules_digest(used)))
     return Plan(document, voice, speed, tuple(chapters))
@@ -221,20 +229,24 @@ def narrate(document: Document, voice: VoiceRef, speed: float, out_dir: Path, *,
             reporter: Reporter | None = None, cache: ChunkCache | None = None,
             stored_hashes: Mapping[int, str] | None = None,
             fetch_chapter: Callable[[int, Path], None] | None = None,
-            pronunciations: tuple[PronunciationRule, ...] = ()) -> Book:
+            pronunciations: tuple[PronunciationRule, ...] = (),
+            icelandic_llm: IcelandicLlmConfig | None = None) -> Book:
     """Narrate stale or missing chapters and assemble a book from new and reused audio."""
     reporter = reporter or SilentReporter()
     cache = cache or ChunkCache()
     engine = get_engine(voice.engine)
     applicable = filter_rules(pronunciations, document.language)
+    llm_key = icelandic_llm.llm_key if icelandic_llm is not None and is_icelandic(document.language) else ""
     # When a dictionary can apply, plan first to find the rules used by each Chapter. With no applicable rules,
     # matching Chapters still skip segmentation entirely.
-    rewritten = plan(document, voice, speed, engine, pronunciations=applicable) if applicable else None
+    rewritten = plan(document, voice, speed, engine, pronunciations=applicable,
+                     icelandic_llm=icelandic_llm, cache_dir=cache.root) if applicable else None
     hashes = [chapter_input_hash(document, i, voice, speed, engine.model_version,
-                                 rewritten.chapters[i].pronunciation_digest if rewritten is not None else "")
+                                 rewritten.chapters[i].pronunciation_digest if rewritten is not None else "", llm_key)
               for i in range(len(document.chapters))]
     reused = {i for i, digest in enumerate(hashes) if stored_hashes and stored_hashes.get(i) == digest}
-    the_plan = (plan(document, voice, speed, engine, skip=reused) if rewritten is None else
+    the_plan = (plan(document, voice, speed, engine, skip=reused, icelandic_llm=icelandic_llm,
+                     cache_dir=cache.root) if rewritten is None else
                 replace(rewritten, chapters=tuple(c for c in rewritten.chapters if c.index not in reused)))
     to_render = iter(the_plan.chapters)
     directory = out_dir / slug(document.title)

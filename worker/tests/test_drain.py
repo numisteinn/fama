@@ -39,7 +39,7 @@ def _run(api, tmp_path, timeout=5.0, **mode):
 @pytest.fixture
 def made(tone, monkeypatch):
     jobs = []
-    monkeypatch.setattr(work, "process", lambda api, job, out_dir: jobs.append(job) or 60_000)
+    monkeypatch.setattr(work, "process", lambda api, job, out_dir, *, icelandic_llm: jobs.append(job) or 60_000)
     return jobs
 
 

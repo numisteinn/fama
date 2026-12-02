@@ -21,6 +21,7 @@ from fama_worker.api import MAX_UPLOAD_BYTES, Api, ApiError, ClaimedJob, Claimed
 from fama_worker.engines import all_voices, default_voice
 from fama_worker.eta import Eta
 from fama_worker.extract import extract
+from fama_worker.is_llm import IcelandicLlmConfig
 from fama_worker.model import Document, FileSource, Source, UrlSource
 from fama_worker.pipeline import Book, ChapterFile, narrate
 from fama_worker.sample import make_sample
@@ -159,7 +160,8 @@ def stored_document(api: Api, job: ClaimedJob) -> Document:
     return document
 
 
-def narrate_document(api: Api, job: ClaimedJob, document: Document, heartbeat: Heartbeat, workdir: Path) -> Book:
+def narrate_document(api: Api, job: ClaimedJob, document: Document, heartbeat: Heartbeat, workdir: Path, *,
+                     icelandic_llm: IcelandicLlmConfig | None = None) -> Book:
     """Stored Document to audio. Audio chapter i narrates Document chapter i."""
     voice = job.voice or default_voice(document.language)
     heartbeat.update(stage="extracting", done=1, total=1, title=document.title, author=document.author,
@@ -169,7 +171,8 @@ def narrate_document(api: Api, job: ClaimedJob, document: Document, heartbeat: H
         log(f"{job.episode_id}: reused chapter {index}")
 
     book = narrate(document, voice, job.speed, workdir, reporter=JobReporter(api, job, heartbeat),
-                   stored_hashes=job.chapters, fetch_chapter=reuse, pronunciations=job.pronunciations)
+                   stored_hashes=job.chapters, fetch_chapter=reuse, pronunciations=job.pronunciations,
+                   icelandic_llm=icelandic_llm)
     heartbeat.update(stage="uploading", done=0, total=1)
     _upload_book(api, job, book.path)
     heartbeat.update(stage="uploading", done=1, total=1)
@@ -177,7 +180,7 @@ def narrate_document(api: Api, job: ClaimedJob, document: Document, heartbeat: H
     return book
 
 
-def process(api: Api, job: ClaimedJob, out_dir: Path) -> int | None:
+def process(api: Api, job: ClaimedJob, out_dir: Path, *, icelandic_llm: IcelandicLlmConfig | None = None) -> int | None:
     """Make one episode. Returns its audio length in ms when it is ready, else None."""
     episode = job.episode_id
     started = time.monotonic()
@@ -188,7 +191,7 @@ def process(api: Api, job: ClaimedJob, out_dir: Path) -> int | None:
         with Heartbeat(api, job) as heartbeat:
             document = stored_document(api, job) if job.document_path else extract_document(api, job, workdir)
             if document is not None:
-                book = narrate_document(api, job, document, heartbeat, workdir)
+                book = narrate_document(api, job, document, heartbeat, workdir, icelandic_llm=icelandic_llm)
         if document is None:
             log(f"{episode}: stopped for Review")
             shutil.rmtree(workdir, ignore_errors=True)
@@ -238,11 +241,12 @@ def process_sample(api: Api, sample: ClaimedSample, voices: set[str]) -> None:
 
 def run(api_url: str, token: str, worker_id: str, *, out_dir: Path, once: bool = False, drain: bool = False,
         first_job: Work | None = None, stop: threading.Event | None = None, api: Api | None = None,
-        compute_tier: str | None = None) -> None:
+        compute_tier: str | None = None, icelandic_llm: IcelandicLlmConfig | None = None) -> None:
     """Pull jobs until stopped. `once` stops after one job or an empty queue.
     `drain` takes jobs until the queue is empty, then stops (the cloud worker runs this).
     `first_job` is a job this worker id already claimed; it is made before the first claim."""
     api = api or Api(api_url, token, worker_id)
+    icelandic_llm = icelandic_llm or IcelandicLlmConfig.from_env()
     stop = stop or threading.Event()
     voices = [v.to_json() for v in all_voices()]
     voice_ids = {v["id"] for v in voices}
@@ -271,7 +275,7 @@ def run(api_url: str, token: str, worker_id: str, *, out_dir: Path, once: bool =
             process_sample(api, job, voice_ids)
         else:
             jobs += 1
-            audio_ms += process(api, job, out_dir) or 0
+            audio_ms += process(api, job, out_dir, icelandic_llm=icelandic_llm) or 0
         if once:
             break
     if drain:

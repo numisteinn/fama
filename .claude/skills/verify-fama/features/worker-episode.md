@@ -15,6 +15,7 @@ The Mac worker pulls the oldest queued job, extracts the Document and stores it 
 - `job-resume` lets a new worker take over a stale job after the 10-minute lease and skip finished chapters.
 - `job-wake` sends one `POST` to `WORKER_WAKE_URL` with `Authorization: Bearer <WORKER_WAKE_SECRET>` after a create, upload or retry stores a Queued job. A failed or slow wake never changes the client's response. No URL, no call.
 - `worker-compute-tier` includes the selected tier in the Modal drain summary. The fixed-corpus benchmark gives synthesis cost per audio hour for each Voice and tier.
+- `worker-icelandic-llm` can correct Icelandic Segment speech after segmentation. Read-along keeps the original text, and the User's Pronunciation rules apply last.
 - `job-lease` gives each claim its own lease token. Every job call needs it, the source read included, and a call with another token gets `409`. The worker token opens only `/api/worker/*`.
 
 ## How to get to it (user POV)
@@ -40,6 +41,7 @@ Preconditions:
 - **Wake.** Start a sink that logs requests: `python3 -m http.server 8791 --bind 127.0.0.1 >"$EVIDENCE/worker/wake-sink.log" 2>&1 &` (it answers `POST` with `501`, which is fine). Run `FAMA_VERIFY_WAKE_URL=http://127.0.0.1:8791/wake fama-verify up --no-worker`. Add a link on the web. The sink log has one `"POST /wake HTTP/1.1" 501` line, the add bar shows no error, and `$TMPDIR/fama-verify/api.log` has `worker wake answered 501`. Stop the sink and add another link: the row still appears, and `api.log` has `worker wake failed`. The secret header is proven by the API tests (`worker wake` in `apps/api/src/http.test.ts`), not here.
 - **Proof.** Save the series of status snapshots and the `wait` lines to `$EVIDENCE/worker/`. `down` copies `worker.log` to `$EVIDENCE/logs/`.
 - **Compute tier and cost.** From `worker/`, run `uv run python bakeoff/modal_cost.py --dry-run --gpus T4,CPU`. Check for five fresh containers and three Voice references. Run `uv run pytest tests/test_modal_cost.py` to check tier selection, report replay, and the duration limit offline. [The cost report](../../../../worker/bakeoff/COSTS.md) has the command for an operator-approved Modal run.
+- **Icelandic speech.** Start a fresh run with `FAMA_IS_LLM_MODEL`, `FAMA_IS_LLM_URL`, and an empty `FAMA_CACHE_DIR` directory for this test. Use a local LLM or a fixture endpoint that returns known inflections. Submit an Icelandic Text Source with `3 bækur`, `1. maí`, and `45 kr.`. Confirm the Job reaches `Ready`, `ffprobe` reads the Chapter audio, and the Timing file preserves the numbers as digits. Submit the same text again and check that the endpoint receives no new calls. Stop the endpoint, submit a new sentence with a number, and check that the Job reaches `Ready` and the Worker logs that it used rule-based speech.
 
 ## Gotchas
 

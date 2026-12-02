@@ -44,6 +44,27 @@ Settings:
 | `FAMA_DEVICE` | `auto` | `cuda`, `mps` or `cpu`. `auto` picks the first one present in that order. |
 | `FAMA_CACHE_DIR` | `~/.cache/fama/chunks` | Synthesized chunks, as 16-bit FLAC. |
 
+### Icelandic speech normalization
+
+Set a model to enable the optional LLM pass for Icelandic narration in `fama make` and `fama work`.
+
+| Flag | Environment variable | Default |
+|---|---|---|
+| `--icelandic-llm MODEL` | `FAMA_IS_LLM_MODEL` | Off |
+| `--icelandic-llm-url BASE_URL` | `FAMA_IS_LLM_URL` | `http://127.0.0.1:11434/v1` |
+| `--icelandic-llm-key KEY` | `FAMA_IS_LLM_API_KEY` | No key |
+
+```bash
+uv run fama make grein.txt --language is --icelandic-llm "$MODEL" \
+  --icelandic-llm-url http://127.0.0.1:11434/v1
+```
+
+Use the base URL of an OpenAI-compatible endpoint such as Ollama, an MLX server, or a hosted API. The Worker sends eligible Segment speech to `<base URL>/chat/completions`. For a hosted endpoint, the provider receives that text. Set the key through the environment to keep it out of the command line. On Modal, set the environment variables in the Worker Secret.
+
+The pass runs after rule-based normalization and segmentation. It checks for numbers, units, currencies, percentages, and abbreviations. Read-along keeps the original Segment text. The Worker applies the User's Pronunciation rules last.
+
+The Worker stores usable rewrites in `FAMA_CACHE_DIR/is-llm` by input speech, model and prompt version. Repeat runs use that cache. If a request fails or returns unusable text, the Worker logs a warning and reads the rule-based speech. The model and prompt version also form part of each enabled Icelandic Chapter's `inputHash`. English narration and Samples use their usual path.
+
 ## How it works
 
 `extract` (Source to Document) → `chunk` (one Segment for each sentence, never across a paragraph) → `normalize` each Segment (numbers, abbreviations, URLs, footnotes) → `synthesize` (one call for each Segment, through the chunk cache) → `encode` (one `.m4a` and one timing file per chapter) → `assemble` (one `.m4b`, no re-encode).
