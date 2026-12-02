@@ -24,6 +24,7 @@ export default function PlayerScreen() {
   const [panel, setPanel] = useState<PlayerPanel>("art")
   const reading = panel === "reader"
   const showChapters = panel === "chapters"
+  const showBookmarks = panel === "bookmarks"
   const [stageHeight, setStageHeight] = useState(0)
 
   if (!episode) {
@@ -65,6 +66,15 @@ export default function PlayerScreen() {
           onPress={() => setPanel(showChapters ? "art" : "chapters")}
         >
           <Icon name="list.bullet" size={22} color={showChapters ? colors.onAccent : colors.text} />
+        </Tap>
+        <Tap
+          style={[styles.iconButton, showBookmarks && styles.iconButtonOn]}
+          accessibilityRole="button"
+          accessibilityLabel={showBookmarks ? "Hide Bookmarks" : "Bookmarks"}
+          accessibilityState={{ selected: showBookmarks }}
+          onPress={() => setPanel(showBookmarks ? "art" : "bookmarks")}
+        >
+          <Icon name="text.badge.star" size={22} color={showBookmarks ? colors.onAccent : colors.text} />
         </Tap>
       </View>
 

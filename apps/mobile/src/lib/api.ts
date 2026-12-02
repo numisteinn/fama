@@ -1,5 +1,8 @@
 import {
+  Bookmark,
+  BookmarkList,
   ChangeVoice,
+  CreateBookmark,
   CreateEpisode,
   Document,
   Episode,
@@ -11,6 +14,7 @@ import {
   PronunciationRule,
   SampleList,
   SamplesRequest,
+  UpdateBookmark,
   UpdateEpisode,
   VoiceList,
   type Sample,
@@ -105,6 +109,17 @@ export function createApi(connection: Connection) {
     mediaUrl: (path: string) => `${base}${path}`,
     me: (): Promise<Me> => json(Me, "/api/me"),
     listEpisodes: async (): Promise<ReadonlyArray<Episode>> => (await json(EpisodeList, "/api/episodes")).episodes,
+    listBookmarks: async (): Promise<ReadonlyArray<Bookmark>> => (await json(BookmarkList, "/api/bookmarks")).bookmarks,
+    createBookmark: (episodeId: string, input: CreateBookmark): Promise<Bookmark> =>
+      json(Bookmark, `/api/episodes/${encodeURIComponent(episodeId)}/bookmarks`, jsonBody(Schema.encodeSync(CreateBookmark)(input))),
+    updateBookmark: (id: string, input: UpdateBookmark): Promise<Bookmark> =>
+      json(Bookmark, `/api/bookmarks/${encodeURIComponent(id)}`, {
+        ...jsonBody(Schema.encodeSync(UpdateBookmark)(input)),
+        method: "PATCH",
+      }),
+    deleteBookmark: async (id: string): Promise<void> => {
+      await send(`/api/bookmarks/${encodeURIComponent(id)}`, { method: "DELETE" })
+    },
     changeVoice: async (id: string, voice: VoiceRef, speed: number): Promise<void> => {
       await send(`/api/episodes/${encodeURIComponent(id)}/voice`, {
         ...jsonBody(Schema.encodeSync(ChangeVoice)({ voice, speed })),

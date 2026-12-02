@@ -3,6 +3,7 @@ import * as SplashScreen from "expo-splash-screen"
 import { StatusBar } from "expo-status-bar"
 import { useEffect } from "react"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
+import { BookmarksProvider } from "../lib/bookmarks"
 import { DownloadsProvider } from "../lib/downloads"
 import { LibraryProvider } from "../lib/library"
 import { PairingHandler } from "../lib/PairingHandler"
@@ -24,7 +25,9 @@ export default function RootLayout() {
             <StatusBar style="light" />
             <PlayerSync />
             <PairingHandler />
-            <Screens />
+            <BookmarksProvider>
+              <Screens />
+            </BookmarksProvider>
           </DownloadsProvider>
         </LibraryProvider>
       </SettingsProvider>

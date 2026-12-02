@@ -1,7 +1,9 @@
-import type { Episode } from "@fama/contracts"
+import type { Episode, Segment } from "@fama/contracts"
+import * as Haptics from "expo-haptics"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, View, type FlatListProps } from "react-native"
 import { Icon, Tap } from "../components/ui"
+import { bookmarkKey, buildBookmarkIndex, segmentBookmark, useBookmarks } from "../lib/bookmarks"
 import { FamaPlayer, type NativeStatus } from "../player/native"
 import { player } from "../player/player"
 import { fonts, radius, space } from "../theme"
@@ -15,6 +17,7 @@ import { useReaderText } from "./useReaderText"
 export function Reader({ episode, status }: { episode: Episode; status: NativeStatus }) {
   const { text, dispatch } = useReaderText(episode, status.index)
   const { prefs, palette, size, font, changePrefs } = useReaderPrefs()
+  const { bookmarkIndex, saveBookmark, bookmarkNotice } = useReaderBookmarks(episode.id)
   const rows = useMemo(() => rowsOf(episode.chapters, text), [episode.chapters, text])
   const mark = markAt(episode.chapters, text, { index: status.index, positionMs: status.position * 1000 })
   const chapter = mark?.chapter
@@ -92,6 +95,13 @@ export function Reader({ episode, status }: { episode: Episode; status: NativeSt
     ({ item }: { item: Row }) => {
       const heading = { color: palette.text, fontFamily: font.heading, fontSize: size.headingSize }
       const markStyle = { backgroundColor: palette.accent, color: palette.onAccent }
+      const savedStyle = { backgroundColor: `${palette.accent}38` }
+      const chapterIndex = episode.chapters[item.chapter]?.index ?? item.chapter
+      const bookmarked = (sentence: Segment | undefined) =>
+        sentence !== undefined && bookmarkIndex.has(bookmarkKey(chapterIndex, sentence.startMs))
+      const isCurrent = (index: number | null) => item.chapter === chapter && index === segment
+      const state = text.chapters[item.chapter]
+      const segments = state?._tag === "Loaded" ? state.segments : []
       const pick = (index: number) => {
         const target = seekTargetMs(episode.chapters, text, { chapter: item.chapter, segment: index })
         if (target !== null) {
@@ -106,11 +116,15 @@ export function Reader({ episode, status }: { episode: Episode; status: NativeSt
       }
       if (item._tag === "Heading") {
         const spoken = item.segment
+        const sentence = spoken === null ? undefined : segments[spoken]
         return (
           <Text
             accessibilityRole="header"
-            style={[styles.heading, heading, spoken !== null && item.chapter === chapter && spoken === segment && markStyle]}
+            style={[
+              styles.heading, heading, bookmarked(sentence) && savedStyle, isCurrent(spoken) && markStyle,
+            ]}
             onPress={spoken === null ? undefined : () => pick(spoken)}
+            onLongPress={sentence === undefined ? undefined : () => saveBookmark(chapterIndex, sentence)}
           >
             {spoken === null ? item.title : highlighted(item.title, spoken)}
           </Text>
@@ -127,9 +141,7 @@ export function Reader({ episode, status }: { episode: Episode; status: NativeSt
           </Text>
         )
       if (item._tag === "Pending") return <ActivityIndicator color={palette.muted} />
-      const state = text.chapters[item.chapter]
-      if (state?._tag !== "Loaded") return null
-      const sentences = state.segments.slice(item.first, item.last + 1)
+      const sentences = segments.slice(item.first, item.last + 1)
       return (
         <Text
           style={[styles.paragraph, { color: palette.text, fontFamily: font.body, fontSize: size.fontSize, lineHeight: size.lineHeight }]}
@@ -149,14 +161,15 @@ export function Reader({ episode, status }: { episode: Episode; status: NativeSt
         >
           {sentences.map((s, offset) => {
             const index = item.first + offset
-            const selected = item.chapter === chapter && index === segment
+            const selected = isCurrent(index)
             return (
               <Text
                 key={index}
                 accessibilityRole="link"
                 accessibilityState={{ selected }}
                 onPress={() => pick(index)}
-                style={selected && markStyle}
+                onLongPress={() => saveBookmark(chapterIndex, s)}
+                style={[bookmarked(s) && savedStyle, selected && markStyle]}
               >
                 {offset ? " " : ""}
                 {highlighted(s.text, index)}
@@ -166,7 +179,7 @@ export function Reader({ episode, status }: { episode: Episode; status: NativeSt
         </Text>
       )
     },
-    [chapter, segment, targetRow, episode.chapters, text, dispatch, active, matchesBySegment, palette, font, size],
+    [chapter, segment, targetRow, episode.chapters, text, dispatch, active, matchesBySegment, palette, font, size, bookmarkIndex, saveBookmark],
   )
 
   return (
@@ -213,8 +226,37 @@ export function Reader({ episode, status }: { episode: Episode; status: NativeSt
           <Text style={[styles.action, { color: palette.accent }]}>Back to now</Text>
         </Tap>
       )}
+      {bookmarkNotice === null ? null : (
+        <View pointerEvents="none" style={[styles.notice, { backgroundColor: palette.surface }]}>
+          <Text accessibilityRole="alert" style={[styles.action, { color: palette.text }]}>{bookmarkNotice}</Text>
+        </View>
+      )}
     </View>
   )
+}
+
+function useReaderBookmarks(episodeId: Episode["id"]) {
+  const { bookmarks, create } = useBookmarks(episodeId)
+  const bookmarkIndex = useMemo(() => buildBookmarkIndex(bookmarks), [bookmarks])
+  const [bookmarkNotice, setNotice] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const saveBookmark = useCallback((chapterIndex: number, sentence: Segment) => {
+    const show = (message: string) => {
+      clearTimeout(timer.current)
+      setNotice(message)
+      timer.current = setTimeout(() => setNotice(null), 2500)
+    }
+    void create(episodeId, segmentBookmark(chapterIndex, sentence)).then(
+      () => {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+        show("Bookmark saved")
+      },
+      () => show("Could not save Bookmark"),
+    )
+  }, [create, episodeId])
+  return { bookmarkIndex, saveBookmark, bookmarkNotice }
 }
 
 function useReaderScroll() {
@@ -291,6 +333,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: space.xs,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    borderRadius: radius.pill,
+  },
+  notice: {
+    position: "absolute",
+    bottom: 56,
+    alignSelf: "center",
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
     borderRadius: radius.pill,

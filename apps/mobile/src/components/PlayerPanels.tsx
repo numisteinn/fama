@@ -9,11 +9,12 @@ import type { SleepTimerMode, SleepTimerPreset } from "../player/sleepTimer"
 import { sleepTimer, type useSleepTimer } from "../player/sleepTimerRuntime"
 import { colors, fonts, radius, space, SPEEDS } from "../theme"
 import { Artwork } from "./Artwork"
+import { BookmarksPanel, SaveBookmarkButton } from "./BookmarksPanel"
 import { Icon, Tap } from "./ui"
 
 export { useSleepTimer } from "../player/sleepTimerRuntime"
 
-export type PlayerPanel = "art" | "reader" | "chapters"
+export type PlayerPanel = "art" | "reader" | "chapters" | "bookmarks"
 
 export function PlayerStage({ episode, status, panel, art, renderReader }: {
   episode: Episode
@@ -26,6 +27,7 @@ export function PlayerStage({ episode, status, panel, art, renderReader }: {
   if (panel === "chapters") {
     return <Chapters episode={episode} current={status.index} onPick={(start) => player.seek(start)} />
   }
+  if (panel === "bookmarks") return <BookmarksPanel episode={episode} onSeek={(seconds) => player.seek(seconds)} />
   return art > 0 ? <Artwork episode={episode} size={art} rounded={radius.lg} /> : null
 }
 
@@ -71,6 +73,7 @@ export function PlayerTools({ episode, status, timer }: {
         <RouteButton style={styles.route} tint={colors.text} activeTint={colors.accent} />
       </View>
       <DownloadButton episode={episode} />
+      <SaveBookmarkButton episode={episode} status={status} style={styles.tool} />
     </View>
   )
 }
@@ -187,7 +190,7 @@ const DownloadButton = memo(function DownloadButton({ episode }: { episode: Epis
 
 const styles = StyleSheet.create({
   tools: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  tool: { width: 64, height: 52, alignItems: "center", justifyContent: "center" },
+  tool: { flex: 1, maxWidth: 64, height: 52, alignItems: "center", justifyContent: "center" },
   route: { width: 36, height: 36 },
   speedPill: { minWidth: 56, height: 34, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised, alignItems: "center", justifyContent: "center" },
   speedText: { fontFamily: fonts.bold, fontSize: 15, color: colors.text, fontVariant: ["tabular-nums"] },

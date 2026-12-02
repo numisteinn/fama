@@ -1,30 +1,12 @@
-import { Timing, type Episode, type Segment } from "@fama/contracts"
-import { Schema } from "effect"
-import { File } from "expo-file-system"
+import type { Episode } from "@fama/contracts"
 import { useEffect, useMemo, useReducer } from "react"
 import { useDownloads } from "../lib/downloads"
 import { useSettings } from "../lib/settings"
+import { readTiming } from "../lib/timing"
 import { type ReaderText, type TextEvent, listed, nextLoads, update } from "./text"
 
 /** Timing files in flight at once. */
 const PARALLEL = 2
-const TIMEOUT_MS = 20_000
-
-const decode = Schema.decodeUnknownSync(Timing)
-
-/** The boundary: a timing file from the device or the server, parsed with the contract. Throws when it is not one. */
-async function readTiming(remote: string, local: string | null): Promise<ReadonlyArray<Segment>> {
-  if (local) return decode(JSON.parse(await new File(local).text())).segments
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
-  try {
-    const response = await fetch(remote, { signal: controller.signal })
-    if (!response.ok) throw new Error(`timing file: ${response.status}`)
-    return decode(await response.json()).segments
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 /**
  * The text of `episode` as the library lists it now. It loads the timing files it lacks, the playing chapter first.

@@ -35,6 +35,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Add a file](./add-file.md): attach one or many PDF, EPUB, Markdown or text files, or drop a folder, and get one episode for each, with one chapter for each table-of-contents entry.
 - [Auto-download on iPhone](./auto-download-ios.md) checks foreground Wi-Fi downloads, storage use, and the cache cap.
 - [Bookmarks](./bookmarks.md) checks Bookmark creation, note edits, list order and deletion through the API.
+- [Bookmarks on iPhone](./bookmarks-ios.md) checks Player saves, Read-along highlights, notes, seek, deletion and Markdown sharing.
 - [Empty Library](./empty-library.md): see folded Pan when the Library has no Episodes.
 - [Organize the iPhone Library](./library-organize-ios.md): search and sort Episodes, filter by listening state, and change Episode details, Archive status, and progress.
 - [Organize the web Library](./library-organize-web.md) covers search, filters, sort, Archive, progress and metadata edits.
