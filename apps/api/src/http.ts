@@ -13,17 +13,9 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { AccountRepo } from "./account-repo.ts"
 import { EpisodeRepo } from "./episode-repo.ts"
 import { keys, MediaStore } from "./media-store.ts"
-import { chapterRoutes } from "./routes/chapter.ts"
-import { documentRoutes } from "./routes/document.ts"
+import { featureRoutes } from "./routes/all.ts"
 import { api, BadRequest, BlobParams, IdParams, json, noContent, putBody, webRequest, worker } from "./routes/kit.ts"
-import { organizeRoutes } from "./routes/organize.ts"
-import { publicRoutes } from "./routes/public.ts"
-import { reviewRoutes } from "./routes/review.ts"
-import { sampleRoutes } from "./routes/sample.ts"
-import { timingRoutes } from "./routes/timing.ts"
-import { transcriptRoutes } from "./routes/transcript.ts"
-import { provisionalTitle, uploadRoutes } from "./routes/upload.ts"
-import { voicePreviewRoutes } from "./routes/voice-preview.ts"
+import { provisionalTitle } from "./routes/upload.ts"
 import { SampleRepo } from "./sample-repo.ts"
 import { Wake } from "./wake.ts"
 
@@ -237,16 +229,7 @@ const notFound = HttpRouter.route(
 export const routes = Layer.mergeAll(
   clientRoutes,
   workerRoutes,
-  chapterRoutes,
-  documentRoutes,
-  organizeRoutes,
-  publicRoutes,
-  reviewRoutes,
-  sampleRoutes,
-  timingRoutes,
-  transcriptRoutes,
-  uploadRoutes,
-  voicePreviewRoutes,
+  featureRoutes,
   HttpRouter.addAll([notFound]),
   HttpRouter.cors({
     allowedHeaders: ["authorization", "content-type", "range"],

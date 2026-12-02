@@ -4,16 +4,11 @@ import { Layer } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { getPlatformProxy } from "wrangler"
-import * as AccountRepo from "./account-repo.ts"
 import { Bindings } from "./bindings.ts"
-import * as EpisodeOrganize from "./episode-organize.ts"
-import * as EpisodeRepo from "./episode-repo.ts"
 import { routes } from "./http.ts"
-import * as MediaStore from "./media-store.ts"
-import * as SampleRepo from "./sample-repo.ts"
 import { sha256Hex } from "./secrets.ts"
+import { repoLayers, TABLES } from "./services.ts"
 import { migrations, readJson, readNarrateJob } from "./test-app.ts"
-import * as VoicePreviewRepo from "./voice-preview-repo.ts"
 import * as Wake from "./wake.ts"
 import { Episode, EpisodeList, FeedInfo, EpisodeProgress } from "@fama/contracts"
 import { required } from "../../../test/required.ts"
@@ -70,12 +65,7 @@ beforeAll(async () => {
     timeoutMs: WAKE_TIMEOUT_MS,
   })
   const services = Layer.mergeAll(
-    AccountRepo.layer,
-    EpisodeOrganize.layer,
-    EpisodeRepo.layer,
-    MediaStore.layer,
-    SampleRepo.layer,
-    VoicePreviewRepo.layer,
+    repoLayers,
     wake,
   ).pipe(
     Layer.provideMerge(Layer.succeed(Bindings, env)),
@@ -102,8 +92,7 @@ beforeEach(async () => {
   pendingWakes = []
   wakeAnswer = async () => new Response(null, { status: 202 })
   waitUntilThrows = false
-  const tables = ["timings", "samples", "progress", "chapters", "episodes", "tokens", "users", "voices"]
-  await env.DB.batch(tables.map((table) => env.DB.prepare(`DROP TABLE IF EXISTS ${table}`)))
+  await env.DB.batch(TABLES.map((table) => env.DB.prepare(`DROP TABLE IF EXISTS ${table}`)))
   await env.DB.batch(statements(migrations).map((statement) => env.DB.prepare(statement)))
   for (const user of Object.values(users)) {
     await env.DB.batch([

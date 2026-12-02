@@ -75,7 +75,6 @@ Reviewed by two other model families on 2026-11-23 (Codex gpt-6.2-sol, Gemini 4 
 - Billing, quotas, per-user fairness in the queue.
 - Signed per-asset media URLs, upload keys per claim attempt, and a stable claim request ID (from the Codex review). They matter for a shared fleet with real users.
 - Push notification on Ready and background download. Until then the app refreshes on open, and the private feed in Apple Podcasts auto-downloads.
-- PyMuPDF is AGPL. Replace it (for example `pypdfium2`) or relicense before charging.
 - GPU cost per hour of audio is not measured. Measure on Modal before pricing.
 - Copyright exposure of hosting narrated uploads. Needs legal advice before launch.
 

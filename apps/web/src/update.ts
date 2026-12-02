@@ -18,16 +18,22 @@ import {
   focusAddText,
   focusDeleteConfirm,
 } from "~/command"
-import { libraryOrganizeDefaults, libraryOrganizeHandlers } from "~/libraryOrganize"
+import {
+  endedChapterWithSleep,
+  featureDefaults,
+  featureHandlers,
+  pickedSleep,
+  reconcileScreen,
+  reconcileWithSleep,
+  sleepDefaults,
+  tickedSleep,
+} from "~/featureHandlers"
 import { fetchEpisodes, fetchLibrary, setServerProgress, withEpisodes } from "~/libraryState"
 import { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes, toDraft } from "~/model"
 import { playerOf, runPlayer } from "~/playerGlue"
 import { Player } from "~/playback/player"
 import { Playback, RATES, stepPlaybackRate } from "~/playback/model"
-import { SleepTimer } from "~/playback/sleepTimer"
-import { reconcileScreen, screenHandlers } from "~/screenUpdate"
-import { endedChapterWithSleep, pickedSleep, reconcileWithSleep, tickedSleep } from "~/sleepUpdate"
 import { type Step, type StepReturn, type UpdateResult, combine } from "~/transition"
 
 // INIT
@@ -37,7 +43,7 @@ export const initApp = (flags: Flags): UpdateResult => {
   const model: AppModel = {
     connection,
     connectionGeneration: 0,
-    ...libraryOrganizeDefaults,
+    ...featureDefaults,
     libraryRequests: 0,
     libraryRequestsInFlight: [],
     maybeEpisodes: Option.none(),
@@ -76,8 +82,7 @@ export const initApp = (flags: Flags): UpdateResult => {
     isSaveDue: false,
     lastSavedAtMs: 0,
     maybeScrubMs: Option.none(),
-    sleep: SleepTimer.Off(),
-    sleepAtMs: 0,
+    ...sleepDefaults(),
   }
   const library = fetchLibrary(model)
   return {
@@ -95,7 +100,7 @@ const changeConnection = (model: AppModel, connection: Connection): AppModel => 
     ...model,
     connection,
     connectionGeneration: model.connectionGeneration + 1,
-    ...libraryOrganizeDefaults,
+    ...featureDefaults,
     voices: [],
     reviewSaves: sameOrigin ? model.reviewSaves : {},
     reviewVoices: sameOrigin ? model.reviewVoices : {},
@@ -287,8 +292,7 @@ const pickChapter = (value: string): Step => (model) => {
 /** Changes intent and facts for `message`. It sends no audio Command and stamps nothing: `reconcile` does. */
 const handle = (model: AppModel, message: AppMessage): StepReturn =>
   AppMessage.match(message, {
-    ...screenHandlers(model),
-    ...libraryOrganizeHandlers(model),
+    ...featureHandlers(model),
     SucceededFetchEpisodes: ({ generation, request, episodes: list }) => {
       const isListed = isCurrent(model, generation) && request > model.libraryRequestsBeforeWrite
       const answered = answerLibrary(model, request)
