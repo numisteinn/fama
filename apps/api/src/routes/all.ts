@@ -3,6 +3,7 @@ import { chapterRoutes } from "./chapter.ts"
 import { documentRoutes } from "./document.ts"
 import { organizeRoutes } from "./organize.ts"
 import { publicRoutes } from "./public.ts"
+import { queueRoutes } from "./queue.ts"
 import { reviewRoutes } from "./review.ts"
 import { sampleRoutes } from "./sample.ts"
 import { timingRoutes } from "./timing.ts"
@@ -15,6 +16,7 @@ export const featureRoutes = Layer.mergeAll(
   documentRoutes,
   organizeRoutes,
   publicRoutes,
+  queueRoutes,
   reviewRoutes,
   sampleRoutes,
   timingRoutes,

@@ -48,6 +48,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Phone connect](./phone-connect.md): open the `fama://connect` link of the setup QR code, and the iPhone app checks the token, asks before it switches, and shows the new library. A bad link keeps the current connection.
 - [Private feed](./private-feed.md): the feed URL from Settings serves RSS with one item for each ready episode, streamable book files, and a WebVTT transcript for episodes with timing files.
 - [Timing file](./timing-file.md): each chapter has a `timingUrl` that serves its Segments as JSON, and each start time is where the voice starts that sentence in the real audio.
+- [Up Next](./up-next.md) checks the order, moves, removal and Episode deletion through the local API.
 - [Review before narration](./review.md) lets the owner edit the Document and choose the chapters to narrate.
 - [Web review](./review-web.md) adds the Review switch and chapter editor in the web app.
 - [Review on iPhone](./review-ios.md) covers chapter selection, text edits and Start from the Library.

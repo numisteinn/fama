@@ -40,6 +40,10 @@ Every episode has one owner, a user. There are three credentials, and each opens
 | `POST /api/episodes/:id/start` | `StartReview` `{ document: Document, voice?, speed? }` | `200 Episode` after queuing narration, `409` (`NotInReview`) in other states |
 | `GET /api/episodes/:id/samples` | | `200 SampleList` for the owner's Episode, or `404` |
 | `POST /api/episodes/:id/samples` | Optional `SamplesRequest` `{ voices }` | `200 SampleList`, or `404` when the Episode or Document is missing |
+| `GET /api/queue` | | `200 Queue` |
+| `PUT /api/queue` | `ReplaceQueue` `{ episodeIds }` | `200 Queue` after replacing Up Next |
+| `POST /api/queue/items` | `AddQueueItem` `{ episodeId, placement }` | `200 Queue` after inserting or moving the Episode |
+| `DELETE /api/queue/items/:episodeId` | | `200 Queue` after removing the Episode if present |
 | `GET /api/voices` | | `{ voices: Voice[] }` from workers seen in the last 30 days |
 | `GET /api/feed` | | `{ url }`, the full feed URL for "Add to Podcasts" |
 | `POST /api/feed/rotate` | | `{ url }`, the feed URL with a new feed token |
@@ -73,6 +77,16 @@ A new episode gets a provisional `title`: the URL host and path, the file name, 
 - At least one field must be present. An empty body or `{}` gets `400`.
 - Another user's episode gets `404`. The write needs no lease and wakes no worker, because only the row and the feed change.
 - The feed leaves archived episodes out. Their audio and media URLs stay, so unarchiving puts an episode back in the feed with nothing re-made.
+
+## Up Next
+
+`Queue` is `{ episodeIds, updatedAt }` for the client token's User. `episodeIds` lists Episodes in playback order. `updatedAt` is the latest timestamp among the current entries, or `null` when the list is empty.
+
+- `PUT /api/queue` keeps the first occurrence of each ID and stamps all entries with the same time. Send `{ "episodeIds": [] }` to clear the list.
+- `POST /api/queue/items` adds or moves the Episode to the start for `placement: "next"` or to the end for `placement: "last"`. An insert or move stamps that entry. Repeating the same placement when the Episode is already at that end keeps its timestamp.
+- Up Next holds at most 200 distinct Episodes. A replacement or insert that exceeds the limit gets `400`. A move within a full list succeeds.
+- `PUT` and `POST` return `404` for an Episode that is missing or belongs to another User. A refused write leaves Up Next intact.
+- Removing an absent entry succeeds and returns the current list. Deleting an Episode also removes it from Up Next. The order of the remaining entries stays the same, and `updatedAt` can become earlier when the newest entry leaves.
 
 ## Document
 

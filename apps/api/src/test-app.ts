@@ -32,14 +32,21 @@ const statements = migrations
   .map((statement) => statement.trim())
   .filter((statement) => statement !== "")
 
-export const startApp = async () => {
+export const startApp = async (observeBatch?: (results: readonly D1Result[]) => void) => {
   const proxy = await getPlatformProxy<Env>({ configPath: "wrangler.jsonc", persist: false })
+  const db = proxy.env.DB
+  const batch = async <T>(queries: D1PreparedStatement[]) => {
+    const results = await db.batch<T>(queries)
+    observeBatch?.(results)
+    return results
+  }
   // In Node the proxied R2 cannot read a stream of unknown length (workerd can), so tests buffer bodies first.
   const media = proxy.env.MEDIA
   const put: R2Bucket["put"] = async (key, value, options) =>
     media.put(key, value instanceof ReadableStream ? await new Response(value).arrayBuffer() : value, options)
   const env: Env = {
     ...proxy.env,
+    DB: observeBatch === undefined ? db : Object.assign(Object.create(db) as D1Database, { batch }),
     MEDIA: Object.assign(Object.create(media) as R2Bucket, { put }),
     FAMA_WORKER_TOKEN: WORKER_TOKEN,
   }
