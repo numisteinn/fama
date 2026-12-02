@@ -1,9 +1,11 @@
 import * as Clipboard from "expo-clipboard"
 import * as Haptics from "expo-haptics"
 import { useEffect, useState } from "react"
-import { Alert, Keyboard, Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-native"
+import { ActionSheetIOS, Alert, Keyboard, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native"
 import { Button, Icon, Tap } from "../../../components/ui"
 import { ApiError } from "../../../lib/api"
+import { STORAGE_CAPS } from "../../../lib/autoDownload"
+import { useDownloads } from "../../../lib/downloads"
 import { useSettings } from "../../../lib/settings"
 import { colors, fonts, radius, space } from "../../../theme"
 
@@ -107,7 +109,67 @@ export default function SettingsScreen() {
           <Text style={styles.rowText}>Copy feed URL</Text>
         </Tap>
       </View>
+
+      <OfflineDownloads />
     </ScrollView>
+  )
+}
+
+function storageSize(bytes: number): string {
+  const kb = bytes / 1024
+  if (bytes === 0) return "0 MB"
+  if (kb < 1) return `${bytes} B`
+  if (kb < 1024) return `${Math.round(kb)} KB`
+  const mb = kb / 1024
+  return mb < 1024 ? `${Number(mb.toFixed(1))} MB` : `${Number((mb / 1024).toFixed(2))} GB`
+}
+
+function OfflineDownloads() {
+  const { autoDownloadPrefs, setAutoDownloadPrefs, storageBytes } = useDownloads()
+  const { enabled, wifiOnly, capBytes } = autoDownloadPrefs
+  const capLabel = STORAGE_CAPS.find((cap) => cap.bytes === capBytes)?.label ?? storageSize(capBytes ?? 0)
+  const pickCap = () => {
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        options: [...STORAGE_CAPS.map((cap) => cap.label), "Cancel"],
+        cancelButtonIndex: STORAGE_CAPS.length,
+        userInterfaceStyle: "dark",
+      },
+      (index) => {
+        const selected = STORAGE_CAPS[index]
+        if (selected !== undefined) setAutoDownloadPrefs({ capBytes: selected.bytes })
+      },
+    )
+  }
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Offline downloads</Text>
+      <View style={styles.group}>
+        <View style={styles.row}>
+          <Text style={styles.settingLabel}>Auto-download new episodes</Text>
+          <Switch style={styles.switch} accessibilityLabel="Auto-download new episodes" value={enabled}
+            onValueChange={(value) => setAutoDownloadPrefs({ enabled: value })} trackColor={{ true: colors.accent }} />
+        </View>
+        <View style={styles.separator} />
+        <View style={styles.row}>
+          <Text style={styles.settingLabel}>Wi-Fi only</Text>
+          <Switch style={styles.switch} accessibilityLabel="Wi-Fi only" value={wifiOnly}
+            onValueChange={(value) => setAutoDownloadPrefs({ wifiOnly: value })} trackColor={{ true: colors.accent }} />
+        </View>
+        <View style={styles.separator} />
+        <Tap style={styles.row} accessibilityRole="button" accessibilityLabel="Storage cap"
+          accessibilityValue={{ text: capLabel }} onPress={pickCap}>
+          <Text style={styles.settingLabel}>Storage cap</Text>
+          <Text style={styles.settingValue}>{capLabel}</Text>
+          <Icon name="chevron.up.chevron.down" size={14} color={colors.textTertiary} />
+        </Tap>
+        <View style={styles.separator} />
+        <View style={styles.row}>
+          <Text style={styles.settingLabel}>Storage used</Text>
+          <Text style={styles.settingValue}>{storageSize(storageBytes)}</Text>
+        </View>
+      </View>
+    </View>
   )
 }
 
@@ -143,6 +205,11 @@ const styles = StyleSheet.create({
   input: { minHeight: 56, paddingHorizontal: space.lg, fontFamily: fonts.regular, fontSize: 17, color: colors.text },
   row: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg },
   rowText: { fontFamily: fonts.medium, fontSize: 17, color: colors.text },
+  section: { gap: space.sm },
+  sectionTitle: { paddingHorizontal: space.xs, fontFamily: fonts.bold, fontSize: 17, color: colors.text },
+  settingLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 17, color: colors.text },
+  settingValue: { fontFamily: fonts.regular, fontSize: 17, color: colors.textSecondary },
+  switch: { alignSelf: "center" },
   statusRow: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.xs },
   status: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.textSecondary },
 })
