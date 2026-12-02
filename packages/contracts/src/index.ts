@@ -3,6 +3,7 @@ import { EpisodeId, LeaseToken, UserId, VoiceRef, WorkerId } from "./ids.ts"
 import { ClaimedSample } from "./sample.ts"
 import { InputHash, NarratedChapter } from "./stale.ts"
 
+export * from "./bookmark.ts"
 export * from "./connect.ts"
 export * from "./ids.ts"
 export * from "./organize.ts"

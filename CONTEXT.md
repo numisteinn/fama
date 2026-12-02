@@ -13,6 +13,7 @@ Fama turns links, files and text into narrated audio for listening on the go.
 | **`inputHash`** | The SHA-256 the Worker computes from the inputs that make a Chapter. It includes the stored text, Voice, speed, engine model version, and Document fields the Worker uses for narration and audio tags. A match lets the Worker reuse the Chapter. |
 | **Scrubber** | The Position slider for the whole Episode. Each interior tick marks the start of a Chapter. |
 | **Segment** | The text of one synthesis call, with the time its voice starts and the time its audio ends in the chapter audio. One sentence, or a few short ones. It keeps the text as the Document has it, not as the engine reads it. |
+| **Bookmark** | A saved position or text highlight in one Chapter of an Episode. Its offsets start at the beginning of that Chapter. A Bookmark belongs to the User and syncs across their devices. It stores a quote and can have an end offset and a note. |
 | **Sample** | One Voice reading the start of an Episode’s stored Document at the Episode’s speed. Each Episode and Voice pair has one Sample. Its state is `Requested`, `Ready` with a clip URL, or `Failed` with a reason. Like the Episode, the Sample belongs to the User. |
 | **Timing file** | The Segments of one chapter, in reading order. The worker uploads it next to the chapter audio. Read-along marks text from it. |
 | **Book file** | One `.m4b` of the whole episode with chapter marks, for download and the feed. |

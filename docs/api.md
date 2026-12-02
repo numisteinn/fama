@@ -2,7 +2,7 @@
 
 The source of truth for every shape is `packages/contracts/src/` (Effect Schema; `index.ts` exports all of it). This file is the same contract in words, for the Python worker and for humans. Terms follow `CONTEXT.md`.
 
-Structured bodies use JSON. Media use the Content-Type shown for each route. Tagged unions use a `_tag` field. Times are ISO 8601 strings. Nullable fields are always present and set to `null`, never left out.
+Structured bodies use JSON. Media use the Content-Type shown for each route. Tagged unions use a `_tag` field. Times are ISO 8601 strings. Nullable fields are present and set to `null` when they have no value, unless marked optional.
 
 ## Auth
 
@@ -30,7 +30,7 @@ Every episode has one owner, a user. There are three credentials, and each opens
 | `POST /api/episodes/upload` | multipart form: `file` (PDF, EPUB, TXT, MD, HTML), optional `url`, optional `voice`, optional `speed`, optional `review` (`true` or `false`) | `201 Episode` |
 | `GET /api/episodes` | | `{ episodes: Episode[] }`, newest first |
 | `GET /api/episodes/:id` | | `Episode` or `404` |
-| `DELETE /api/episodes/:id` | | `204`, also deletes its media |
+| `DELETE /api/episodes/:id` | | `204`, also deletes its media and Bookmarks |
 | `PATCH /api/episodes/:id` | `UpdateEpisode` `{ title?, author?, archived? }` | `200 Episode`, the episode after the write |
 | `POST /api/episodes/:id/retry` | | `Episode`, job back to `Queued` |
 | `PUT /api/episodes/:id/progress` | `EpisodeProgress` `{ positionMs, updatedAt }` | `200 EpisodeProgress`, the stored value after the write |
@@ -40,6 +40,10 @@ Every episode has one owner, a user. There are three credentials, and each opens
 | `POST /api/episodes/:id/start` | `StartReview` `{ document: Document, voice?, speed? }` | `200 Episode` after queuing narration, `409` (`NotInReview`) in other states |
 | `GET /api/episodes/:id/samples` | | `200 SampleList` for the owner's Episode, or `404` |
 | `POST /api/episodes/:id/samples` | Optional `SamplesRequest` `{ voices }` | `200 SampleList`, or `404` when the Episode or Document is missing |
+| `GET /api/bookmarks` | Optional `?episodeId=<urlenc>` | `200 BookmarkList` |
+| `POST /api/episodes/:id/bookmarks` | `CreateBookmark` `{ chapterIndex, offsetMs, endOffsetMs?, quote, note? }` | `201 Bookmark` or `404` |
+| `PATCH /api/bookmarks/:id` | `UpdateBookmark` `{ note }` | `200 Bookmark` or `404` |
+| `DELETE /api/bookmarks/:id` | | `204` or `404` |
 | `GET /api/queue` | | `200 Queue` |
 | `PUT /api/queue` | `ReplaceQueue` `{ episodeIds }` | `200 Queue` after replacing Up Next |
 | `POST /api/queue/items` | `AddQueueItem` `{ episodeId, placement }` | `200 Queue` after inserting or moving the Episode |
@@ -87,6 +91,16 @@ A new episode gets a provisional `title`: the URL host and path, the file name, 
 - Up Next holds at most 200 distinct Episodes. A replacement or insert that exceeds the limit gets `400`. A move within a full list succeeds.
 - `PUT` and `POST` return `404` for an Episode that is missing or belongs to another User. A refused write leaves Up Next intact.
 - Removing an absent entry succeeds and returns the current list. Deleting an Episode also removes it from Up Next. The order of the remaining entries stays the same, and `updatedAt` can become earlier when the newest entry leaves.
+
+## Bookmarks
+
+`Bookmark` is `{ id, episodeId, chapterIndex, offsetMs, endOffsetMs, quote, note, createdAt, updatedAt }`. The API assigns the ID and stamps both times on creation. A note edit stamps `updatedAt`.
+
+- `chapterIndex` starts at zero. It and `offsetMs` are non-negative integers. Both offsets are in milliseconds from the start of the Chapter. `endOffsetMs` can be omitted, set to `null`, or set to an integer at least as large as `offsetMs`.
+- The API trims `quote` and `note` before validation. `quote` is required and may be empty. It has at most 2000 UTF-16 code units. A text note has 1 to 4000 UTF-16 code units after trimming. Omit the note on creation or use `null` for no note. Send `{ "note": null }` in PATCH to clear it. Invalid inputs get `400`.
+- `BookmarkList` is `{ bookmarks: Bookmark[] }`. With `episodeId`, the API sorts by Chapter index, offset and creation time, all ascending. Without it, the API returns the User's Bookmarks newest first. An Episode filter with no visible Bookmarks returns an empty list.
+- All routes need a client token. Writes to an Episode or Bookmark that is missing or belongs to another User get `404` (`NotFound`). Deleting an Episode or User deletes its Bookmarks.
+- Clients can use `formatBookmarksMarkdown` to export one Episode's Bookmarks. It groups them by Chapter and shows each start time on the full Episode timeline.
 
 ## Document
 

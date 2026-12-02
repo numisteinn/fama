@@ -16,6 +16,7 @@ const statusOf: Record<string, number> = {
   SchemaError: 400,
   HttpServerError: 400,
   EpisodeNotFound: 404,
+  NotFound: 404,
   NotStored: 404,
   TooLarge: 413,
   LeaseLost: 409,
