@@ -2,11 +2,11 @@ import { UserId } from "@fama/contracts"
 import { Context, Effect, Layer, Schema } from "effect"
 import { Bindings } from "./bindings.ts"
 import { type DatabaseError, query } from "./db.ts"
-import { randomToken, sha256Hex } from "./secrets.ts"
+import { randomToken } from "./secrets.ts"
 
 export interface Interface {
   /** The owner of a client token, or `null` for an unknown token. */
-  readonly userForClientToken: (token: string) => Effect.Effect<UserId | null, DatabaseError>
+  readonly userForClientTokenHash: (hash: string) => Effect.Effect<UserId | null, DatabaseError>
   /** The owner of a feed token, or `null` for an unknown token. */
   readonly userForFeedToken: (token: string) => Effect.Effect<UserId | null, DatabaseError>
   readonly feedToken: (userId: UserId) => Effect.Effect<string, DatabaseError>
@@ -25,9 +25,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const { DB: db } = yield* Bindings
 
-    const userForClientToken = Effect.fn("AccountRepo.userForClientToken")(function* (token: string) {
-      if (token === "") return null
-      const hash = yield* Effect.promise(() => sha256Hex(token))
+    const userForClientTokenHash = Effect.fn("AccountRepo.userForClientTokenHash")(function* (hash: string) {
       const result = yield* query("tokens.find", () =>
         db.prepare("SELECT user_id FROM tokens WHERE hash = ?").bind(hash).all(),
       )
@@ -58,6 +56,6 @@ export const layer = Layer.effect(
       return token
     })
 
-    return AccountRepo.of({ userForClientToken, userForFeedToken, feedToken, rotateFeedToken })
+    return AccountRepo.of({ userForClientTokenHash, userForFeedToken, feedToken, rotateFeedToken })
   }),
 )

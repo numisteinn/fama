@@ -9,6 +9,7 @@ import * as Redacted from "effect/Redacted"
 import { isProd, resourceNames } from "./names.ts"
 import {
   ASSETS,
+  AUTH_VARS,
   COMPATIBILITY_DATE,
   D1_MIGRATIONS,
   MODULE_RULES,
@@ -46,6 +47,14 @@ export const famaProgram = Effect.gen(function* () {
       ? { WORKER_WAKE_URL: Redacted.make(wakeUrl.value), WORKER_WAKE_SECRET: wakeSecret.value }
       : {}
 
+  const authVars = yield* Config.all({
+    AUTH_EMAIL_MODE: Config.String("AUTH_EMAIL_MODE").pipe(Config.withDefault(AUTH_VARS.AUTH_EMAIL_MODE)),
+    AUTH_EMAIL_FROM: Config.String("AUTH_EMAIL_FROM").pipe(Config.withDefault(AUTH_VARS.AUTH_EMAIL_FROM)),
+    AUTH_EMAIL_API_URL: Config.String("AUTH_EMAIL_API_URL").pipe(Config.withDefault(AUTH_VARS.AUTH_EMAIL_API_URL)),
+    APPLE_CLIENT_IDS: Config.String("APPLE_CLIENT_IDS").pipe(Config.withDefault(AUTH_VARS.APPLE_CLIENT_IDS)),
+  })
+  const authEmailKey = yield* Config.option(Config.Redacted("AUTH_EMAIL_API_KEY"))
+
   const worker = yield* Cloudflare.Worker("Api", {
     name: names.worker,
     main: WORKER_MAIN,
@@ -63,6 +72,8 @@ export const famaProgram = Effect.gen(function* () {
       MEDIA: media,
       FAMA_WORKER_TOKEN: workerToken.text,
       ...wake,
+      ...authVars,
+      ...(Option.isSome(authEmailKey) ? { AUTH_EMAIL_API_KEY: authEmailKey.value } : {}),
     },
   }).pipe(protect)
 

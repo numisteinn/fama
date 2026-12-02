@@ -4,6 +4,7 @@ import { ClaimPronunciations } from "./pronunciation.ts"
 import { ClaimedSample } from "./sample.ts"
 import { InputHash, NarratedChapter } from "./stale.ts"
 
+export * from "./auth.ts"
 export * from "./bookmark.ts"
 export * from "./connect.ts"
 export * from "./document.ts"

@@ -11,6 +11,7 @@ export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthoriz
 
 export interface User {
   readonly userId: UserId
+  readonly tokenHash: string
 }
 
 const bearer = Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
@@ -20,9 +21,12 @@ const bearer = Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
 
 /** `Authorization: Bearer <client token>` to its user. Guards the client routes under `/api/*`. */
 export const clientUser = Effect.gen(function* () {
-  const userId = yield* (yield* AccountRepo).userForClientToken(yield* bearer)
+  const token = yield* bearer
+  if (token === "") return yield* new Unauthorized()
+  const tokenHash = yield* Effect.promise(() => sha256Hex(token))
+  const userId = yield* (yield* AccountRepo).userForClientTokenHash(tokenHash)
   if (userId === null) return yield* new Unauthorized()
-  return { userId } satisfies User
+  return { userId, tokenHash } satisfies User
 })
 
 /** The feed token in `/feed/<token>/...` and `/media/<token>/...` to its user. It opens nothing under `/api/*`. */

@@ -16,6 +16,8 @@ const statusOf: Record<string, number> = {
   BadRequest: 400,
   SchemaError: 400,
   HttpServerError: 400,
+  EmailDeliveryFailed: 502,
+  AppleKeysUnavailable: 503,
   EpisodeNotFound: 404,
   NotFound: 404,
   NotStored: 404,

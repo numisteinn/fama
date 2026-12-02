@@ -17,5 +17,12 @@ export const ASSETS = {
 
 export const OBSERVABILITY = { enabled: true, traces: { enabled: true } } as const
 
+export const AUTH_VARS = {
+  AUTH_EMAIL_MODE: "",
+  AUTH_EMAIL_FROM: "",
+  AUTH_EMAIL_API_URL: "",
+  APPLE_CLIENT_IDS: "",
+}
+
 /** `src/http.ts` imports `./cover.jpg`. Upload it as a binary module. */
 export const MODULE_RULES = [{ type: "Data", globs: ["**/*.png", "**/*.jpg"] }] as const

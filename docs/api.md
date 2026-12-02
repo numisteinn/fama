@@ -21,11 +21,29 @@ Every episode has one owner, a user. There are three credentials, and each opens
 - `/media/<feedToken>/<path>` serves only `episodes/...` of the feed token's user. A path with a `.` or `..` segment, or under `uploads/`, gets `404`.
 - `/media/*` supports HTTP `Range` requests (`206`), because AVPlayer and podcast apps need it.
 
+### Managed sign-in
+
+The sign-in routes are public. Each successful verification returns a new Client token for the Identity's User.
+
+| Method and path | Body | Response |
+|---|---|---|
+| `GET /api/auth/config` | | `200 AuthConfig` `{ email, apple }`, both booleans |
+| `POST /api/auth/email/start` | `EmailAuthStart` `{ email, redirectBase? }` | `202` with an empty body, `400` for invalid input, or `502` on a delivery failure |
+| `POST /api/auth/email/verify` | `EmailAuthVerify` `{ token }` | `200 AuthSession` `{ userId, token }` or `401` for an invalid, expired or used token |
+| `POST /api/auth/apple` | `AppleAuthRequest` `{ identityToken }` | `200 AuthSession` `{ userId, token }`, `401` for an invalid token, or `503` if the Apple key set cannot be loaded |
+
+- A disabled provider's `POST` routes return `404`. With no sign-in configuration, `GET /api/auth/config` returns `{ "email": false, "apple": false }`. Setup Client tokens still work.
+- Email addresses are trimmed and converted to lower case. The Login link expires after 15 minutes and can be used once. An omitted or `null` `redirectBase` uses `/auth` on the API's origin. A custom base can be a same-origin HTTP(S) URL or `fama://auth`. HTTP is for local hosts. The base must not contain credentials, a query or a fragment. The API adds the `token` query field.
+- Set `AUTH_EMAIL_API_KEY` as a Worker secret and `AUTH_EMAIL_FROM` to an allowed sender for email delivery. `AUTH_EMAIL_API_URL` defaults to `https://api.resend.com/emails`. An override must accept the same Bearer-authenticated JSON request.
+- For local verification, set `AUTH_EMAIL_MODE=dev`. The API stores the Login link hash and returns the token in `x-fama-dev-login-token` on `202`. This mode sends no email. Use it only on an isolated local server.
+- Set `APPLE_CLIENT_IDS` to a comma-separated list of allowed Apple client IDs. The API checks the RS256 signature with Apple's public keys, the issuer, audience, expiration and subject. It caches the keys for one hour. Apple and email each use their own Identity key.
+
 ## Client endpoints
 
 | Method and path | Body | Response |
 |---|---|---|
 | `GET /api/me` | | `Me` `{ userId, apiVersion }`. Clients key caches, downloads and pending writes by server and `userId` |
+| `POST /api/auth/logout` | | `204`, revokes the calling Client token |
 | `POST /api/episodes` | `CreateEpisode` `{ source: {_tag:"Url", url} \| {_tag:"Text", title, text}, voice, speed, review? }` | `201 Episode` |
 | `POST /api/episodes/upload` | multipart form: `file` (PDF, EPUB, TXT, MD, HTML), optional `url`, optional `voice`, optional `speed`, optional `review` (`true` or `false`) | `201 Episode` |
 | `GET /api/episodes` | | `{ episodes: Episode[] }`, newest first |

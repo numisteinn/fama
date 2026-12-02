@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { ASSETS, COMPATIBILITY_DATE, D1_MIGRATIONS, MODULE_RULES, OBSERVABILITY, WORKER_MAIN } from "./worker-config.ts"
+import { ASSETS, AUTH_VARS, COMPATIBILITY_DATE, D1_MIGRATIONS, MODULE_RULES, OBSERVABILITY, WORKER_MAIN } from "./worker-config.ts"
 
 // wrangler.jsonc (local dev, verify-fama) and the Alchemy stack must describe the same Worker.
 const strings = Schema.Array(Schema.String)
@@ -10,6 +10,7 @@ const WranglerConfig = Schema.Struct({
   main: Schema.String,
   assets: Schema.Struct({ directory: Schema.String, not_found_handling: Schema.String, run_worker_first: strings }),
   observability: Schema.Unknown,
+  vars: Schema.Record(Schema.String, Schema.String),
   d1_databases: Schema.NonEmptyArray(Schema.Struct({ binding: Schema.String, migrations_dir: Schema.String })),
   r2_buckets: Schema.Array(Schema.Struct({ binding: Schema.String })),
   rules: Schema.Array(Schema.Struct({ type: Schema.String, globs: strings })),
@@ -28,6 +29,7 @@ describe("worker config", () => {
     expect(ASSETS.notFoundHandling).toBe(wrangler.assets.not_found_handling)
     expect([...ASSETS.runWorkerFirst]).toEqual(wrangler.assets.run_worker_first)
     expect(OBSERVABILITY).toEqual(wrangler.observability)
+    expect(AUTH_VARS).toEqual(wrangler.vars)
     expect(fromInfra(D1_MIGRATIONS)).toBe(fromApi(wrangler.d1_databases[0].migrations_dir))
     expect(MODULE_RULES.map(({ type, globs }) => ({ type, globs: [...globs] }))).toEqual(
       wrangler.rules.map(({ type, globs }) => ({ type, globs })),

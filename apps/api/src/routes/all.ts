@@ -1,4 +1,5 @@
 import { Layer } from "effect"
+import { authRoutes } from "./auth.ts"
 import { bookmarkRoutes } from "./bookmark.ts"
 import { chapterRoutes } from "./chapter.ts"
 import { documentRoutes } from "./document.ts"
@@ -14,6 +15,7 @@ import { uploadRoutes } from "./upload.ts"
 import { voicePreviewRoutes } from "./voice-preview.ts"
 
 export const featureRoutes = Layer.mergeAll(
+  authRoutes,
   bookmarkRoutes,
   chapterRoutes,
   documentRoutes,

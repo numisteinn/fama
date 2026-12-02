@@ -32,7 +32,7 @@ Reviewed by two other model families on 2026-11-23 (Codex gpt-6.2-sol, Gemini 4 
 - **Feed token** is a capability URL, so the server must be able to print it again. It is stored in plain text on `users.feed_token`. It opens only `/feed/<token>/...` and `/media/<token>/...`, never `/api/*`. `POST /api/feed/rotate` replaces it.
 - `/media/<token>/<key>` reads only `users/<userId>/episodes/...`. It rejects `..` and `uploads/`.
 - `GET /api/me` returns `{ userId, apiVersion }`. Clients key their caches, downloads and pending writes by server and user.
-- DIY: setup creates the user and tokens and prints them once. Managed (later): a sign-in flow mints a client token per device.
+- DIY setup creates the user and tokens and prints them once. Managed sign-in mints a new Client token on each successful sign-in. Logout removes only the calling token hash.
 - `FAMA_API_TOKEN` and `FAMA_FEED_TOKEN` env secrets go away. Local dev and verify-fama seed a dev user and dev tokens into local D1.
 
 ### D3. Workers get their own credential
@@ -69,9 +69,17 @@ Reviewed by two other model families on 2026-11-23 (Codex gpt-6.2-sol, Gemini 4 
 - "Use your own server": the setup QR code is `fama://connect?server=<url>&token=<token>`, which the iOS Camera opens. Manual entry stays. The app checks `GET /api/me` before it switches.
 - Default sign-in to the managed service comes later.
 
+### D8. Managed sign-in
+
+- Each Identity maps a provider and subject to a User. The email subject is the normalized email address. The Apple subject comes from the verified Apple identity token. The two methods have separate Identity keys.
+- Email sign-in sends a Login link. A guarded D1 update consumes it once, for up to 15 minutes. New Identity and User rows commit together.
+- Apple sign-in uses RS256 and Apple's public keys. The API checks the issuer, the allowed client ID, expiration and subject.
+- The API advertises enabled methods at `GET /api/auth/config`. Deployments opt in with provider settings. With no settings, sign-in methods return `404` and the DIY setup flow still works.
+- M2 adds the API. M3 adds sign-in screens and Login link handling in the web and iPhone apps.
+
 ## Deferred (managed only, needs decisions or a paid Apple account)
 
-- Sign-in method. Default when built: Sign in with Apple plus email link.
+- Managed sign-in screens and Apple entitlement and device verification.
 - Billing, quotas, per-user fairness in the queue.
 - Signed per-asset media URLs, upload keys per claim attempt, and a stable claim request ID (from the Codex review). They matter for a shared fleet with real users.
 - Push notification on Ready and background download. Until then the app refreshes on open, and the private feed in Apple Podcasts auto-downloads.

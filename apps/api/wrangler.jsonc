@@ -4,6 +4,12 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-18",
   "dev": { "ip": "0.0.0.0", "port": 8787 },
+  "vars": {
+    "AUTH_EMAIL_MODE": "",
+    "AUTH_EMAIL_FROM": "",
+    "AUTH_EMAIL_API_URL": "",
+    "APPLE_CLIENT_IDS": ""
+  },
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "assets": {
     "directory": "../web/dist",

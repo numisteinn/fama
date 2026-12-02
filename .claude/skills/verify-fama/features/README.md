@@ -37,6 +37,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Empty Library](./empty-library.md): see folded Pan when the Library has no Episodes.
 - [Organize the iPhone Library](./library-organize-ios.md): search and sort Episodes, filter by listening state, and change Episode details, Archive status, and progress.
 - [Organize the web Library](./library-organize-web.md) covers search, filters, sort, Archive, progress and metadata edits.
+- [Managed sign-in](./auth.md) checks disabled providers, Login link redemption and Client token logout through the API.
 - [Narrate again](./narrate-again.md) checks Chapter reuse, new timing and Book files, and the feed transcript through the API.
 - [Narrate again on iPhone](./narrate-again-ios.md) edits chapter text, voice and speed on a Ready or Failed Episode and reloads replaced audio and Reader text.
 - [Narrate again on the web](./narrate-again-web.md) edits Chapter text, Voice and speed, and checks replacement audio and Read-along timing.
