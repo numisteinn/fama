@@ -15,6 +15,7 @@ export const libraryOrganizeDefaults = {
   libraryEdit: null,
   libraryWrites: {},
   libraryRequestsBeforeWrite: 0,
+  pendingFinishedArchives: [],
 }
 
 const target = (model: AppModel, episodeId: EpisodeId) => ({
@@ -38,6 +39,14 @@ const updateEpisode = (model: AppModel, episodeId: EpisodeId, input: UpdateEpiso
   model: writing(model, episodeId, "metadata"),
   commands: [UpdateEpisode.make({ ...target(model, episodeId), input })],
 })
+
+export const archiveFinishedEpisode = (model: AppModel, episodeId: EpisodeId): StepReturn => {
+  const episode = episodes(model).find((item) => item.id === episodeId)
+  if (episode?.archivedAt !== null) return { model }
+  if (model.libraryWrites[episodeId] === undefined) return updateEpisode(model, episodeId, { archived: true })
+  if (model.pendingFinishedArchives.includes(episodeId)) return { model }
+  return { model: { ...model, pendingFinishedArchives: [...model.pendingFinishedArchives, episodeId] } }
+}
 
 const markEpisode = (model: AppModel, episode: Episode): StepReturn => {
   const { id, chapters } = episode
@@ -135,7 +144,7 @@ const applyWrite = (model: AppModel, result: LibraryWrite): StepReturn =>
         ...(input.archived !== undefined ? { archivedAt: episode.archivedAt } : {}),
       }))({
         ...next,
-        libraryEdit: next.libraryEdit?.episodeId === episode.id ? null : next.libraryEdit,
+        libraryEdit: next.libraryEdit?.episodeId === episode.id && input.title !== undefined ? null : next.libraryEdit,
       })
     },
     Marked: ({ episodeId, progress, positionMs }) => {
@@ -158,10 +167,21 @@ const applyWrite = (model: AppModel, result: LibraryWrite): StepReturn =>
     }),
   })
 
+const finishWrite = (model: AppModel, result: LibraryWrite): StepReturn => {
+  const settled = applyWrite(model, result)
+  const id = result._tag === "Updated" ? result.episode.id : result.episodeId
+  if (!settled.model.pendingFinishedArchives.includes(id)) return settled
+  const next = archiveFinishedEpisode({
+    ...settled.model,
+    pendingFinishedArchives: settled.model.pendingFinishedArchives.filter((episodeId) => episodeId !== id),
+  }, id)
+  return { model: next.model, commands: [...(settled.commands ?? []), ...(next.commands ?? [])] }
+}
+
 type OrganizeTag = "LibraryAction" | "LibraryWriteCompleted"
 
 export const libraryOrganizeHandlers = (model: AppModel) => ({
   LibraryAction: ({ action }) => applyAction(model, action),
   LibraryWriteCompleted: ({ generation, result }) =>
-    generation === model.connectionGeneration ? applyWrite(model, result) : { model },
+    generation === model.connectionGeneration ? finishWrite(model, result) : { model },
 }) satisfies { [K in OrganizeTag]: (message: Extract<AppMessage, { _tag: K }>) => StepReturn }

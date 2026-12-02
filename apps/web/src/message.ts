@@ -2,6 +2,7 @@ import { ChangeVoice, Document, Episode, EpisodeId, EpisodeProgress, Pronunciati
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
+import { QueueOperation } from "~/core/queueState"
 import { StoredProgress } from "~/core/flags"
 import { LibraryAction, LibraryWrite } from "~/core/libraryOrganizeState"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
@@ -23,6 +24,16 @@ export const AppMessage = UiSchema.TaggedEnum({
   TickedPoll: {},
   BecameVisible: {},
   HidPage: {},
+
+  // Up Next
+  OpenedQueue: {},
+  ClosedQueue: {},
+  RetriedQueue: {},
+  ChangedQueue: { operation: QueueOperation },
+  PlayedFromQueue: { episodeId: EpisodeId },
+  SucceededQueue: { generation: Schema.Number, episodeIds: Schema.Array(EpisodeId) },
+  FailedQueue: { generation: Schema.Number, failure: ApiFailure },
+  ToggledAutoArchiveOnFinish: { checked: Schema.Boolean },
 
   // Add bar
   UpdatedAddText: { value: Schema.String },
@@ -103,6 +114,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     maybeVoice: Schema.Option(VoiceRef),
     speed: Schema.Number,
     rate: Schema.Number,
+    autoArchiveOnFinish: Schema.Boolean,
   },
 
   // Pronunciation dictionary

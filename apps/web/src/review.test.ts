@@ -6,6 +6,7 @@ import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Schema } from "effect"
 import { AppComponent } from "~/App"
+import { FetchQueue } from "~/queueCommands"
 import { apiToken } from "~/core/api"
 import {
   CreateEpisodeFromSource,
@@ -656,9 +657,11 @@ describe("review editing, repeated header removal, save, and start", () => {
         .expectExact(
           StoreConnection.make({ connection: secondConnection }),
           FetchEpisodes.make({ connection: secondConnection, generation: 1, request: 2 }),
+          FetchQueue.make({ connection: secondConnection, generation: 1 }),
           FetchVoices.make({ connection: secondConnection, generation: 1 }),
         )
         .resolve(StoreConnection, Component.noop)
+        .resolve(FetchQueue, AppMessage.SucceededQueue({ generation: 1, episodeIds: [] }))
         .resolve(FetchVoices, AppMessage.SucceededFetchVoices({ generation: 1, voices: [] }))
       expect(app.model.screen).toEqual(Screen.Review({ episodeId: reviewEpisode.id, openId: 1 }))
       expect(app.model.reviewSaves[reviewEpisode.id]?.maybeSavedDocument).toEqual(Option.some(cleanDocument))

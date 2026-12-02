@@ -5,6 +5,7 @@ import { Story } from "@effect/ui/testing"
 import { Effect, Layer, Option, Redacted } from "effect"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { AppComponent } from "~/App"
+import { FetchQueue } from "~/queueCommands"
 import { apiToken } from "~/core/api"
 import {
   AudioPlayer,
@@ -167,7 +168,7 @@ describe("library", () => {
 describe("settings", () => {
   /** What the storage Subscription sends when another tab saves a setting. */
   const storedSettings = (fields: Partial<Omit<Extract<Message, { _tag: "ChangedStoredSettings" }>, "_tag">>) =>
-    Message.ChangedStoredSettings({ connection, maybeVoice: Option.none(), speed: 1, rate: 1, ...fields })
+    Message.ChangedStoredSettings({ connection, maybeVoice: Option.none(), speed: 1, rate: 1, autoArchiveOnFinish: false, ...fields })
 
   test("switching A to B and back to A drops a library response fetched before the switch", () => {
     const tokenB = { origin: "", token: apiToken("token-b") }
@@ -181,12 +182,14 @@ describe("settings", () => {
       message(storedSettings({ connection: tokenB })),
       Command.expectExact(
         FetchEpisodes.make({ connection: tokenB, generation: 1, request: 3 }),
+        FetchQueue.make({ connection: tokenB, generation: 1 }),
         FetchVoices.make({ connection: tokenB, generation: 1 }),
       ),
       Command.resolve(
         FetchEpisodes,
         Message.SucceededFetchEpisodes({ generation: 1, request: 3, episodes: [harbourDays] }),
       ),
+      Command.resolve(FetchQueue, Message.SucceededQueue({ generation: 1, episodeIds: [] })),
       Command.resolve(
         FetchVoices,
         Message.SucceededFetchVoices({
@@ -197,12 +200,14 @@ describe("settings", () => {
       message(storedSettings({ connection })),
       Command.expectExact(
         FetchEpisodes.make({ connection, generation: 2, request: 4 }),
+        FetchQueue.make({ connection, generation: 2 }),
         FetchVoices.make({ connection, generation: 2 }),
       ),
       Command.resolve(
         FetchEpisodes,
         Message.SucceededFetchEpisodes({ generation: 2, request: 4, episodes: [harbourDays] }),
       ),
+      Command.resolve(FetchQueue, Message.SucceededQueue({ generation: 2, episodeIds: [] })),
       Command.resolve(
         FetchVoices,
         Message.SucceededFetchVoices({
@@ -259,12 +264,14 @@ describe("settings", () => {
       }),
       Command.expectExact(
         FetchEpisodes.make({ connection: serverB, generation: 1, request: 2 }),
+        FetchQueue.make({ connection: serverB, generation: 1 }),
         FetchVoices.make({ connection: serverB, generation: 1 }),
       ),
       Command.resolve(
         FetchEpisodes,
         Message.SucceededFetchEpisodes({ generation: 1, request: 2, episodes: [reviewEpisode] }),
       ),
+      Command.resolve(FetchQueue, Message.SucceededQueue({ generation: 1, episodeIds: [] })),
       Command.resolve(FetchVoices, Message.FailedFetchVoices()),
       // Opening Review sees empty voices and retries FetchVoices for the new server.
       message(Message.ClickedOpenReview({ episodeId: reviewEpisode.id })),
@@ -284,8 +291,9 @@ describe("settings", () => {
         expect(Redacted.value(next.connection.token)).toBe("token-from-another-tab")
         expect(next.connectionGeneration).toBe(1)
       }),
-      Command.expectExact(FetchEpisodes, FetchVoices),
+      Command.expectExact(FetchEpisodes, FetchQueue, FetchVoices),
       Command.resolve(FetchEpisodes, Message.SucceededFetchEpisodes({ generation: 1, request: 2, episodes: [] })),
+      Command.resolve(FetchQueue, Message.SucceededQueue({ generation: 1, episodeIds: [] })),
       Command.resolve(FetchVoices, Message.SucceededFetchVoices({ generation: 1, voices: [] })),
     )
   })

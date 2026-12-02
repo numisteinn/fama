@@ -22,12 +22,14 @@ export const Flags = Schema.Struct({
   voice: Schema.NullOr(VoiceRef),
   speed: Schema.Number,
   rate: Schema.Number,
+  autoArchiveOnFinish: Schema.Boolean,
   localProgress: Schema.Record(Schema.String, EpisodeProgress),
 })
 export type Flags = typeof Flags.Type
 
 /** `fama.progress.<episodeId>` holds that episode's `EpisodeProgress` as JSON. */
 export const PROGRESS_PREFIX = "fama.progress."
+export const AUTO_ARCHIVE_KEY = "fama.autoArchiveOnFinish"
 export const READER_PREFS_KEY = "fama.reader.prefs"
 const decodeProgress = Schema.decodeUnknownOption(EpisodeProgress)
 
@@ -79,8 +81,10 @@ export const storedProgress = (episodeId: string): StoredProgress => {
   }
 }
 
-/** The keys that hold the settings another tab can change: token, server, Voice, Voice speed and Playback speed. */
-export const SETTING_KEYS: ReadonlyArray<string> = ["fama.token", "fama.origin", "fama.voice", "fama.speed", "fama.rate"]
+/** The settings another tab can change. */
+export const SETTING_KEYS: ReadonlyArray<string> = [
+  "fama.token", "fama.origin", "fama.voice", "fama.speed", "fama.rate", AUTO_ARCHIVE_KEY,
+]
 
 /** The saved settings, read now, under the same keys and JSON encoding as the React app. */
 export const storedSettings = (): {
@@ -88,6 +92,7 @@ export const storedSettings = (): {
   maybeVoice: Option.Option<VoiceRef>
   speed: number
   rate: number
+  autoArchiveOnFinish: boolean
 } => ({
   connection: {
     token: apiToken(asString(readStoredJson("fama.token")) ?? ""),
@@ -96,16 +101,18 @@ export const storedSettings = (): {
   maybeVoice: Option.fromNullishOr(asString(readStoredJson("fama.voice")) as VoiceRef | undefined),
   speed: asNumber(readStoredJson("fama.speed")) ?? 1,
   rate: asNumber(readStoredJson("fama.rate")) ?? 1,
+  autoArchiveOnFinish: readStoredJson(AUTO_ARCHIVE_KEY) === true,
 })
 
 /** Settings from localStorage at boot. */
 export const flags: Effect.Effect<Flags> = Effect.sync(() => {
-  const { connection, maybeVoice, speed, rate } = storedSettings()
+  const { connection, maybeVoice, speed, rate, autoArchiveOnFinish } = storedSettings()
   return {
     ...connection,
     voice: Option.getOrNull(maybeVoice),
     speed,
     rate,
+    autoArchiveOnFinish,
     localProgress: storedProgressEntries(),
   }
 })

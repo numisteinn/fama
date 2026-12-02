@@ -1,10 +1,4 @@
-import {
-  type Episode,
-  type EpisodeId,
-  type EpisodeProgress,
-  awaitedAfter,
-  mergeProgress,
-} from "@fama/contracts"
+import { type Episode, type EpisodeId, type EpisodeProgress, awaitedAfter, mergeProgress } from "@fama/contracts"
 import { Option, Record } from "effect"
 import { StoredProgress } from "~/core/flags"
 import { chapterStartMs } from "~/core/timeline"
@@ -153,7 +147,10 @@ const syncProgress: PlayerStep = (player) =>
 /** The audio of the current chapter ended. The element rests at the listed end of that chapter. */
 const endChapter: PlayerStep = withLoaded(({ playback, episode }) => {
   const chapter = episode.chapters[playback.chapter]
-  return setPlayback({ ...(chapter ? { offsetMs: chapter.durationMs } : {}), isPlaying: false })
+  return (player) => setPlayback({ ...(chapter ? { offsetMs: chapter.durationMs } : {}), isPlaying: false })({
+    ...player,
+    endedChapterNaturally: chapter !== undefined && playback.isPlaying && wantsPlay(player),
+  })
 })
 
 /** The element says where it is. Only audio that plays moves: a resting element is where the tab put it. */
@@ -173,7 +170,7 @@ const updateAudioTime = (offsetMs: number, atMs: number): PlayerStep => (player)
  * waits for the library is off.
  */
 const intend = (step: PlayerStep): PlayerStep => (player) =>
-  step({ ...player, playIntents: player.playIntents + 1, maybePendingPlay: Option.none() })
+  step({ ...player, endedChapterNaturally: false, playIntents: player.playIntents + 1, maybePendingPlay: Option.none() })
 
 /** Reads the progress storage holds for an episode, to play it from there. The read carries the latest intent. */
 const readThenPlay = (episodeId: EpisodeId): PlayerStep => (player) => ({
@@ -303,7 +300,7 @@ const playChapter = (index: number): PlayerStep =>
 /** The element stopped though the tab did not tell it to: that is a Pause of the listener. */
 const takeOwnPause: PlayerStep = (player) =>
   player.playback._tag === "Loaded" && player.playback.isPlaying
-    ? setListening({ wantsPlay: false, isPlayDue: false })(player)
+    ? setListening({ wantsPlay: false, isPlayDue: false })({ ...player, endedChapterNaturally: false })
     : unchanged(player)
 
 const shortcut = (name: PlayerShortcut): PlayerStep => {

@@ -187,6 +187,7 @@ export const SettingsForm = Html.component({
 
 export const SettingsDialogProps = Schema.Struct({
   open: Schema.Boolean,
+  autoArchiveOnFinish: Schema.Boolean,
   openId: Schema.Number,
   connection: Connection,
   connectionGeneration: Schema.Number,
@@ -199,6 +200,7 @@ export const SettingsDialogMessage = UiSchema.TaggedEnum({
   RequestedOpenDialog: {},
   RequestedCloseDialog: {},
   RequestedPronunciations: {},
+  ToggledAutoArchive: { checked: Schema.Boolean },
   SavedSettingsForm: { connection: Connection },
 })
 export type SettingsDialogMessage = typeof SettingsDialogMessage.Type
@@ -207,6 +209,7 @@ export const SettingsDialogEvents = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   RequestedPronunciations: {},
+  ToggledAutoArchive: { checked: Schema.Boolean },
   Saved: { connection: Connection },
 })
 export type SettingsDialogEvents = typeof SettingsDialogEvents.Type
@@ -228,6 +231,7 @@ export const SettingsDialog = Html.component({
     RequestedOpenDialog: ($) => $.emit(SettingsDialogEvents.RequestedOpen()),
     RequestedCloseDialog: ($) => $.emit(SettingsDialogEvents.RequestedClose()),
     RequestedPronunciations: ($) => $.emit(SettingsDialogEvents.RequestedPronunciations()),
+    ToggledAutoArchive: ($, { checked }) => $.emit(SettingsDialogEvents.ToggledAutoArchive({ checked })),
     SavedSettingsForm: ($, { connection }) => $.emit(SettingsDialogEvents.Saved({ connection })),
   },
   view: (h) =>
@@ -275,7 +279,15 @@ export const SettingsDialog = Html.component({
                     Saved: ({ connection }) => SettingsDialogMessage.SavedSettingsForm({ connection }),
                   },
                 }),
-                h.div.class("mt-5 border-t border-border pt-4").children(
+                h.label.class("mt-4 flex min-h-10 cursor-pointer items-center justify-between gap-3 border-t border-border pt-3 text-sm").children(
+                  "Auto-archive finished episodes",
+                  h.input
+                    .attrs({ type: "checkbox", role: "switch" })
+                    .checked(h.props.autoArchiveOnFinish)
+                    .on("change", ({ checked }) => SettingsDialogMessage.ToggledAutoArchive({ checked }))
+                    .class("size-4 shrink-0 accent-foreground focus-visible:outline-2 focus-visible:outline-ring"),
+                ),
+                h.div.class("mt-4 border-t border-border pt-4").children(
                   DialogTrigger(h, {
                     props: { open: h.props.pronunciationsOpen, popupId: h.props.pronunciationsId },
                     onPress: SettingsDialogMessage.RequestedPronunciations(),

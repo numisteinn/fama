@@ -1,9 +1,11 @@
 import type { Html } from "@effect/ui/html"
 import { PronunciationDialog } from "~/components/PronunciationDialog"
 import { SettingsDialog } from "~/components/SettingsDialog"
+import { queuedIds } from "~/core/queueState"
 import { AppMessage } from "~/message"
-import type { AppModel } from "~/model"
+import { type AppModel, episodes } from "~/model"
 import { filterPronunciations } from "~/pronunciationUpdate"
+import { UpNextDrawer } from "~/view/upNextDrawer"
 import { ShortcutsDialog } from "~/view/shortcutsDialog"
 
 export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
@@ -12,6 +14,7 @@ export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
   return SettingsDialog(h, {
     props: {
       open: model.isSettingsOpen,
+      autoArchiveOnFinish: model.autoArchiveOnFinish,
       openId: model.settingsOpens,
       connection: model.connection,
       connectionGeneration: model.connectionGeneration,
@@ -23,6 +26,7 @@ export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
       RequestedClose: () => AppMessage.RequestedCloseSettings(),
       RequestedPronunciations: () => AppMessage.RequestedOpenPronunciations(),
       Saved: ({ connection }) => AppMessage.SavedSettings({ connection }),
+      ToggledAutoArchive: ({ checked }) => AppMessage.ToggledAutoArchiveOnFinish({ checked }),
     },
     slots: {
       pronunciations: PronunciationDialog(h, pronunciationsId, {
@@ -47,3 +51,20 @@ export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
 
 export const shortcutsDialog = (h: Html.H<AppMessage>, model: AppModel) =>
   ShortcutsDialog(h, model.isShortcutsOpen, AppMessage.ClosedShortcuts())
+
+export { queuedIds }
+
+export const upNextDialog = (h: Html.H<AppMessage>, model: AppModel, ids: ReturnType<typeof queuedIds>) =>
+  UpNextDrawer(h, {
+    open: model.queue.isOpen,
+    isLoading: model.queue.pending.some((operation) => operation._tag === "Fetch"),
+    failure: model.queue.failure,
+    episodes: episodes(model),
+    writes: model.libraryWrites,
+    ids,
+  }, {
+    close: AppMessage.ClosedQueue(),
+    retry: AppMessage.RetriedQueue(),
+    change: (operation) => AppMessage.ChangedQueue({ operation }),
+    play: (episodeId) => AppMessage.PlayedFromQueue({ episodeId }),
+  })

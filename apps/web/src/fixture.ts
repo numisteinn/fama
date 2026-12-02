@@ -14,6 +14,7 @@ export const defaultFlags = (localProgress: Record<string, EpisodeProgress> = {}
   voice: null,
   speed: 1,
   rate: 1,
+  autoArchiveOnFinish: false,
   localProgress,
 })
 

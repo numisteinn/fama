@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Layer, Option } from "effect"
 import { audioCommandsLayer } from "~/core/audio"
 import { appCommandsLayer } from "~/command"
-import { settingsDialog, shortcutsDialog } from "~/appDialogs"
+import { queuedIds, settingsDialog, shortcutsDialog, upNextDialog } from "~/appDialogs"
 import { Flags } from "~/core/flags"
 import { hasText } from "~/core/timeline"
 import { languageName, sortedVoices } from "~/core/voices"
@@ -17,7 +17,7 @@ import { appSubscriptions } from "~/subscription"
 import { initApp, updateApp } from "~/update"
 import { AddBar, AddBarEvents } from "~/view/addBar"
 import { Library, LibraryEvents } from "~/view/library"
-import { PlayerBar, PlayerBarEvents } from "~/view/playerBar"
+import { PlayerBar, PlayerBarEvents, UpNextButton } from "~/view/playerBar"
 
 /**
  * Root application component without provided command layers, so unit tests can resolve or stub
@@ -40,6 +40,7 @@ export const AppComponent = Html.component({
   subscriptions: appSubscriptions,
   view: (h, model) => {
     const activeLoaded = current(model)
+    const queueIds = queuedIds(model.queue)
     const isMainPlaying = model.playback._tag === "Loaded" && model.playback.isPlaying
     const isReaderOpen = Option.isSome(model.maybeReaderEpisodeId)
 
@@ -202,6 +203,7 @@ export const AppComponent = Html.component({
                       ConfirmedDelete: ({ episodeId }) => AppMessage.ClickedConfirmDelete({ episodeId }),
                       ToggledReader: () => AppMessage.ClickedToggleReader(),
                       Organize: ({ action }) => AppMessage.LibraryAction({ action }),
+                      ChangedQueue: ({ operation }) => AppMessage.ChangedQueue({ operation }),
                     }),
                 ),
               ),
@@ -259,6 +261,8 @@ export const AppComponent = Html.component({
             maybeScrubMs: model.maybeScrubMs,
             sleep: model.sleep,
             sleepAtMs: model.sleepAtMs,
+            queueCount: queueIds.length,
+            isQueueOpen: model.queue.isOpen,
             origin: model.connection.origin,
           },
           h,
@@ -268,6 +272,7 @@ export const AppComponent = Html.component({
               PickedChapter: ({ value }) => AppMessage.PickedChapter({ value }),
               PickedSleep: ({ value, nowMs }) => AppMessage.PickedSleep({ value, nowMs }),
               ToggledReader: () => AppMessage.ClickedToggleReader(),
+              OpenedQueue: () => AppMessage.OpenedQueue(),
               ClickedPlayPause: () => AppMessage.ClickedPlayPause(),
               ClickedSkip: ({ deltaMs }) => AppMessage.ClickedSkip({ deltaMs }),
               UpdatedScrub: ({ value }) => AppMessage.UpdatedScrub({ value }),
@@ -286,7 +291,11 @@ export const AppComponent = Html.component({
               h.img.attrs({ src: "/lockup-dark.svg", alt: "Fama" }).class("logo-dark h-7 w-auto"),
               h.img.attrs({ src: "/lockup-light.svg", alt: "Fama" }).class("logo-light h-7 w-auto"),
             ),
-            settingsDialog(h, model),
+            h.div.class("flex items-center gap-1").children(
+              Option.isNone(activeLoaded) &&
+                UpNextButton(h, queueIds.length, model.queue.isOpen, AppMessage.OpenedQueue()),
+              settingsDialog(h, model),
+            ),
           ),
           reviewContent,
           readerContent,
@@ -294,6 +303,7 @@ export const AppComponent = Html.component({
         ),
       playerBar,
       shortcutsDialog(h, model),
+      upNextDialog(h, model, queueIds),
     )
   },
 })

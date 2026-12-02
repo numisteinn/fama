@@ -72,6 +72,8 @@ export const PlaybackState = Schema.Struct({
   localProgress: Schema.Record(Schema.String, EpisodeProgress),
   stamping: Schema.Record(Schema.String, Schema.Number),
   isSaveDue: Schema.Boolean,
+  endedChapterNaturally: Schema.Boolean,
+  naturalFinishes: Schema.Number,
   lastSavedAtMs: Schema.Number,
 })
 export type PlaybackState = typeof PlaybackState.Type

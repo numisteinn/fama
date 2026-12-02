@@ -4,6 +4,7 @@ import { Option, Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
 import { BatchFile, hasAttached } from "~/core/batch"
 import { LibraryQuery } from "~/core/libraryFilter"
+import { QueueState } from "~/core/queueState"
 import { LibraryEdit } from "~/core/libraryOrganizeState"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
 import { PlaybackState, currentPlayback } from "~/playback/model"
@@ -60,11 +61,14 @@ export const AppModel = Schema.Struct({
   libraryEdit: Schema.NullOr(LibraryEdit),
   libraryWrites: Schema.Record(Schema.String, Schema.Literals(["metadata", "progress"])),
   libraryRequestsBeforeWrite: Schema.Number,
+  pendingFinishedArchives: Schema.Array(EpisodeId),
   libraryRequests: Schema.Number,
   libraryRequestsInFlight: Schema.Array(Schema.Number),
   maybeEpisodes: Schema.Option(Schema.Array(Episode)),
   maybeLibraryFailure: Schema.Option(ApiFailure),
   voices: Schema.Array(Voice),
+  queue: QueueState,
+  autoArchiveOnFinish: Schema.Boolean,
 
   addText: Schema.String,
   batch: Schema.Array(BatchFile),

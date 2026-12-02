@@ -6,6 +6,7 @@ import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Redacted, Schema } from "effect"
 import { AppComponent } from "~/App"
+import { FetchQueue } from "~/queueCommands"
 import { apiToken } from "~/core/api"
 import { LoadChapter } from "~/core/audio"
 import {
@@ -612,9 +613,11 @@ describe("Narrate again", () => {
         .expectExact(
           StoreConnection.make({ connection: secondConnection }),
           FetchEpisodes.make({ connection: secondConnection, generation: 1, request: 2 }),
+          FetchQueue.make({ connection: secondConnection, generation: 1 }),
           FetchVoices.make({ connection: secondConnection, generation: 1 }),
         )
         .resolve(StoreConnection, Component.noop)
+        .resolve(FetchQueue, AppMessage.SucceededQueue({ generation: 1, episodeIds: [] }))
         .resolve(FetchVoices, AppMessage.SucceededFetchVoices({ generation: 1, voices: [] }))
       expect(app.model.screen).toEqual(Screen.NarrateAgain({ episodeId: harbourDays.id, openId: 1 }))
       expect(app.model.narrateAgainSubmits[harbourDays.id]).toBeDefined()

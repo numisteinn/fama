@@ -55,12 +55,13 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Pronunciation dictionary on iPhone](./pronunciations-ios.md) checks search and rule changes against the local API.
 - [Pronunciation dictionary on the web](./pronunciations-web.md) checks rule entry, search, editing, persistence and deletion from Settings.
 - [Timing file](./timing-file.md): each chapter has a `timingUrl` that serves its Segments as JSON, and each start time is where the voice starts that sentence in the real audio.
-- [Up Next](./up-next.md) checks the order, moves, removal and Episode deletion through the local API.
 - [Review before narration](./review.md) lets the owner edit the Document and choose the chapters to narrate.
 - [Web review](./review-web.md) adds the Review switch and chapter editor in the web app.
 - [Review on iPhone](./review-ios.md) covers chapter selection, text edits and Start from the Library.
 - [Sleep timer on the web](./sleep-timer-web.md) checks countdown presets, the fade, and the pause at a Chapter boundary.
 - [Stored Document](./stored-document.md): the worker extracts a source one time, the API stores the Document, and a retry narrates from the stored Document.
+- [Up Next](./up-next.md) checks the order, moves, removal and Episode deletion through the local API.
+- [Up Next on the web](./up-next-web.md) checks the drawer, queue sync, natural playback advance, and optional auto-archive.
 - [Voice previews](./voice-previews.md) checks the web Voice pickers, catalog registration, the Worker preview command and public audio.
 - [Voice Samples](./voice-samples.md): request, play, and compare Voice Sample clips from the first paragraph of a stored Document in web Review or via the API.
 - [Web reader](./web-reader.md) follows the current Segment and seeks when the listener clicks the text.

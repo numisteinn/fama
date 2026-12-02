@@ -8,6 +8,7 @@ import { Effect, Layer, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { vi } from "vitest"
 import { AppComponent } from "~/App"
+import { FetchQueue } from "~/queueCommands"
 import { apiToken } from "~/core/api"
 import { LoadChapter, PauseAudio, PlayAudio } from "~/core/audio"
 import {
@@ -207,10 +208,12 @@ describe("settings", () => {
         .expectExact(
           StoreConnection.make({ connection: savedConnection }),
           FetchEpisodes.make({ connection: savedConnection, generation: 1, request: 2 }),
+          FetchQueue.make({ connection: savedConnection, generation: 1 }),
           FetchVoices.make({ connection: savedConnection, generation: 1 }),
         )
         .resolve(StoreConnection, Component.noop)
         .resolve(FetchEpisodes, AppMessage.SucceededFetchEpisodes({ generation: 1, request: 2, episodes: [] }))
+        .resolve(FetchQueue, AppMessage.SucceededQueue({ generation: 1, episodeIds: [] }))
         .resolve(FetchVoices, AppMessage.SucceededFetchVoices({ generation: 1, voices: [] }))
       expect(app.model.isSettingsOpen).toBe(false)
     }),

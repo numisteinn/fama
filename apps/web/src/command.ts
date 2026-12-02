@@ -19,8 +19,9 @@ import {
   ApiFailure, Connection, deletePronunciation, episodePath, fetchPronunciations, putProgress, send, sendJson,
   upsertPronunciation,
 } from "~/core/api"
-import { PROGRESS_PREFIX, storedProgress } from "~/core/flags"
+import { AUTO_ARCHIVE_KEY, PROGRESS_PREFIX, storedProgress } from "~/core/flags"
 import { SetEpisodeProgress, UpdateEpisode } from "~/libraryOrganizeCommands"
+import { type QueueCommandServices, queueCommandLayers } from "~/queueCommands"
 import { AppMessage } from "~/message"
 import { FamaConnection } from "~/core/services"
 import { AddTextRef, DeleteConfirmRef } from "~/ui/refs"
@@ -237,8 +238,8 @@ export const StoreSetting = Command.make(
   "app/StoreSetting",
   {
     args: {
-      key: Schema.Literals(["fama.voice", "fama.speed", "fama.rate"]),
-      value: Schema.NullOr(Schema.Union([Schema.String, Schema.Number])),
+      key: Schema.Literals(["fama.voice", "fama.speed", "fama.rate", AUTO_ARCHIVE_KEY]),
+      value: Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
     },
   },
   ({ key, value }) => writeStorage(key, value).pipe(Effect.as(Component.noop)),
@@ -430,6 +431,7 @@ export class ChangeReviewVoice extends Command.Service<ChangeReviewVoice>()("app
 }
 
 export type AppCommandServices =
+  | QueueCommandServices
   | FetchEpisodes
   | FetchVoices
   | RequestPronunciations
@@ -448,6 +450,7 @@ export type AppCommandServices =
   | ChangeNarrateAgainVoice
 
 export const appCommandsLayer = Layer.mergeAll(
+  ...queueCommandLayers,
   FetchEpisodes.layer,
   FetchVoices.layer,
   RequestPronunciations.layer,

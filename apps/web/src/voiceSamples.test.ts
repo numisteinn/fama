@@ -6,6 +6,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Redacted } from "effect"
 import { TestClock } from "effect/testing"
 import { AppComponent } from "~/App"
+import { FetchQueue } from "~/queueCommands"
 import { apiToken } from "~/core/api"
 import { PauseAudio, PlayAudio } from "~/core/audio"
 import { ChangeReviewVoice, FetchEpisodes, FetchVoices, PushProgress, SaveProgress, StoreConnection } from "~/command"
@@ -266,6 +267,7 @@ describe("voice samples lifecycle", () => {
       tokenApp
         .send(AppMessage.SavedSettings({ connection: rotatedConnection }))
         .resolve(StoreConnection, Component.noop)
+        .resolve(FetchQueue, AppMessage.SucceededQueue({ generation: 1, episodeIds: [] }))
         .resolve(FetchVoices, AppMessage.SucceededFetchVoices({ generation: 1, voices: [] }))
         .resolve(
           FetchEpisodes,
@@ -315,6 +317,7 @@ describe("voice samples lifecycle", () => {
         .send(AppMessage.RequestedChangeReviewVoice({ episodeId: greinEpisode.id, voice: bui, speed: 1 }))
         .send(AppMessage.SavedSettings({ connection: otherServer }))
         .resolve(StoreConnection, Component.noop)
+        .resolve(FetchQueue, AppMessage.SucceededQueue({ generation: 1, episodeIds: [] }))
         .resolve(FetchVoices, AppMessage.SucceededFetchVoices({ generation: 1, voices: [] }))
         .resolve(FetchEpisodes, AppMessage.SucceededFetchEpisodes({ generation: 1, request: 2, episodes: [] }))
         .resolve(

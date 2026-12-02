@@ -23,12 +23,14 @@ import {
   featureDefaults,
   featureHandlers,
   pickedSleep,
+  reconcileQueueAutoAdvance,
+  requestQueue,
   reconcileScreen,
   reconcileWithSleep,
   sleepDefaults,
   tickedSleep,
 } from "~/featureHandlers"
-import { fetchEpisodes, fetchLibrary, setServerProgress, withEpisodes } from "~/libraryState"
+import { fetchEpisodes, setServerProgress, withEpisodes } from "~/libraryState"
 import { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes, toDraft } from "~/model"
 import { playerOf, runPlayer } from "~/playerGlue"
@@ -44,6 +46,7 @@ export const initApp = (flags: Flags): UpdateResult => {
     connection,
     connectionGeneration: 0,
     ...featureDefaults,
+    autoArchiveOnFinish: flags.autoArchiveOnFinish,
     libraryRequests: 0,
     libraryRequestsInFlight: [],
     maybeEpisodes: Option.none(),
@@ -80,15 +83,16 @@ export const initApp = (flags: Flags): UpdateResult => {
     localProgress: flags.localProgress,
     stamping: {},
     isSaveDue: false,
+    endedChapterNaturally: false,
+    naturalFinishes: 0,
     lastSavedAtMs: 0,
     maybeScrubMs: Option.none(),
     ...sleepDefaults(),
   }
-  const library = fetchLibrary(model)
-  return {
-    model: library.model,
-    commands: [library.command, FetchVoices.make({ connection, generation: 0 }), focusAddText()],
-  }
+  return combine(model, [fetchEpisodes, requestQueue, (state) => ({
+    model: state,
+    commands: [FetchVoices.make({ connection, generation: 0 }), focusAddText()],
+  })])
 }
 
 // CONNECTION
@@ -126,26 +130,21 @@ const saveSettings = (connection: Connection): Step => (model) => {
     }
   }
   const changed = changeConnection(model, connection)
-  const library = fetchLibrary({ ...changed, isSettingsOpen: false })
-  return {
-    model: library.model,
-    commands: [
-      StoreConnection.make({ connection }),
-      library.command,
-      FetchVoices.make({ connection, generation: changed.connectionGeneration }),
-    ],
-  }
+  return combine({ ...changed, isSettingsOpen: false }, [
+    (state) => ({ model: state, commands: [StoreConnection.make({ connection })] }),
+    fetchEpisodes,
+    requestQueue,
+    (state) => ({ model: state, commands: [FetchVoices.make({ connection, generation: state.connectionGeneration })] }),
+  ])
 }
 
 /** Follows a token or server saved in another tab: the library and voices refetch and `connectionGeneration` refreshes queries. */
 const followStoredConnection = (connection: Connection): Step => (model) => {
   if (isSameConnection(connection, model.connection)) return { model }
-  const changed = changeConnection(model, connection)
-  const library = fetchLibrary(changed)
-  return {
-    model: library.model,
-    commands: [library.command, FetchVoices.make({ connection, generation: changed.connectionGeneration })],
-  }
+  return combine(changeConnection(model, connection), [fetchEpisodes, requestQueue, (state) => ({
+    model: state,
+    commands: [FetchVoices.make({ connection, generation: state.connectionGeneration })],
+  })])
 }
 
 /**
@@ -153,7 +152,7 @@ const followStoredConnection = (connection: Connection): Step => (model) => {
  * and a new Playback speed applies to the audio now.
  */
 const followStoredSettings =
-  (settings: { connection: Connection; maybeVoice: Option.Option<VoiceRef>; speed: number; rate: number }): Step =>
+  (settings: { connection: Connection; maybeVoice: Option.Option<VoiceRef>; speed: number; rate: number; autoArchiveOnFinish: boolean }): Step =>
   (model) =>
     combine(model, [
       followStoredConnection(settings.connection),
@@ -163,6 +162,7 @@ const followStoredSettings =
           maybeVoice: settings.maybeVoice,
           speed: settings.speed,
           rate: settings.rate,
+          autoArchiveOnFinish: settings.autoArchiveOnFinish,
         },
         commands: settings.rate === stepModel.rate ? [] : [SetAudioRate.make({ rate: settings.rate })],
       }),
@@ -316,9 +316,9 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
     SucceededFetchVoices: ({ generation, voices }) =>
       isCurrent(model, generation) ? { model: { ...model, voices } } : { model },
     FailedFetchVoices: () => ({ model }),
-    ClickedTryAgain: () => fetchEpisodes(model),
+    ClickedTryAgain: () => combine(model, [fetchEpisodes, requestQueue]),
     TickedPoll: () => fetchEpisodes(model),
-    BecameVisible: () => fetchEpisodes(model),
+    BecameVisible: () => combine(model, [fetchEpisodes, requestQueue]),
     HidPage: () => runPlayer(model, Player.markSaveDue),
 
     UpdatedAddText: ({ value }) => ({
@@ -386,7 +386,7 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
       commands: [DeleteEpisode.make({ connection: model.connection, episodeId })],
     }),
     SucceededDeleteEpisode: ({ episodeId }) =>
-      combine(model, [forgetRow(episodeId), withEpisodes((list) => list.filter((item) => item.id !== episodeId))]),
+      combine(model, [forgetRow(episodeId), withEpisodes((list) => list.filter((item) => item.id !== episodeId)), requestQueue]),
     FailedDeleteEpisode: ({ episodeId, failure }) => setRowError(episodeId, failure.message)(model),
     CompletedWaitBeforeDisarmDelete: ({ episodeId }) => ({
       model: { ...model, armedDeletes: model.armedDeletes.filter((id) => id !== episodeId) },
@@ -453,12 +453,13 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
 
 /**
  * Every Message goes three steps: `handle` changes intent and facts, `reconcileWithSleep` decides what
- * the audio does and what its change means for the sleep timer, and `reconcileScreen` closes any
- * sub-screen whose backing episode or playback state went away.
+ * the audio does and what its change means for the sleep timer. Up Next reacts to a natural end
+ * before `reconcileScreen` checks which sub-screen still has a backing episode.
  */
 export const updateApp = (model: AppModel, message: AppMessage): UpdateResult =>
   combine(model, [
     (state) => handle(state, message),
     reconcileWithSleep(model),
+    (state) => reconcileQueueAutoAdvance(model, state),
     reconcileScreen,
   ])

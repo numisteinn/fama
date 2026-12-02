@@ -34,6 +34,7 @@ const stopPlayback: PlayerStep = (player) => {
       loadedChapterDurationMs: null,
       maybeListening: Option.none(),
       isSaveDue: false,
+      endedChapterNaturally: false,
     },
     commands: player.playback._tag === "Loaded" ? [StopAudio.make({})] : [],
     progress: [],
@@ -200,6 +201,18 @@ const applyPlayback = (
   }
 }
 
+/** A media end can wait for the final Job status. A seek or a synced position cannot finish playback. */
+const trackNaturalEnd = (player: Player, position: Position, intent: Intent): Player => {
+  if (!player.endedChapterNaturally) return player
+  const isNatural = !position.isSeek && !position.isMovedToEntry
+  if (isNatural && intent.mode === "Waiting") return player
+  return {
+    ...player,
+    endedChapterNaturally: false,
+    naturalFinishes: player.naturalFinishes + (isNatural && intent.isOver ? 1 : 0),
+  }
+}
+
 /** Reconciles what the audio element has with the latest intent, library and progress. */
 export const reconcile: PlayerStep = (player) => {
   if (Option.isNone(player.maybeListening)) return stopPlayback(player)
@@ -235,7 +248,7 @@ export const reconcile: PlayerStep = (player) => {
     maybeFollowedAt: position.maybeFollowedAt,
   }
   return {
-    player: applyPlayback(player, listening, { playback, listening: nextListening, file }, stamp),
+    player: trackNaturalEnd(applyPlayback(player, listening, { playback, listening: nextListening, file }, stamp), position, intent),
     commands,
     progress: stamp === undefined ? [] : [{ _tag: "SaveProgress", ...stamp }],
   }

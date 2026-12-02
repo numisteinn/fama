@@ -8,6 +8,7 @@ import { type SleepTimer, SLEEP_PRESET_MINUTES, sleepBadge, sleepChoiceValue, sl
 import { Picker, type PickerOption } from "~/ui/Picker"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
+import { UP_NEXT_DIALOG_ID, UP_NEXT_TRIGGER_ID } from "~/view/upNextDrawer"
 import { ScrubberOverlay } from "~/view/scrubberOverlay"
 
 /** The slice of the loaded playback the bar renders. */
@@ -32,6 +33,8 @@ export interface PlayerBarProps {
   readonly maybeScrubMs: Option.Option<number>
   readonly sleep: SleepTimer
   readonly sleepAtMs: number
+  readonly queueCount: number
+  readonly isQueueOpen: boolean
   readonly origin: string
 }
 
@@ -40,6 +43,7 @@ export const PlayerBarEvents = UiSchema.TaggedEnum({
   PickedChapter: { value: Schema.String },
   PickedSleep: { value: Schema.String, nowMs: Schema.Number },
   ToggledReader: {},
+  OpenedQueue: {},
   ClickedPlayPause: {},
   ClickedSkip: { deltaMs: Schema.Number },
   UpdatedScrub: { value: Schema.String },
@@ -67,7 +71,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
       h.div.attr("aria-hidden", "true").class("absolute inset-0 -z-10 bg-background/90 backdrop-blur-xl"),
       h.div
         .class(
-          "mx-auto grid max-w-5xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_minmax(0,1fr)] sm:gap-x-6",
+          "mx-auto grid max-w-5xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:gap-x-6",
         )
         .children(
           h.div.class("min-w-0").children(
@@ -112,6 +116,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
                     .class(buttonClass({ size: "icon-sm" }, cx(props.isReaderOpen && "bg-accent text-foreground")))
                     .children(Icon.bookOpenText(h)),
                 sleepPicker(props, h, emit),
+                UpNextButton(h, props.queueCount, props.isQueueOpen, emit(PlayerBarEvents.OpenedQueue())),
                 episode.chapters.length > 1 &&
                   Picker(h, {
                     key: "chapters",
@@ -142,6 +147,24 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
         ),
     )
 }
+
+export const UpNextButton = <M>(h: Html.H<M>, count: number, open: boolean, message: M) =>
+  h.button
+    .attrs({
+      id: UP_NEXT_TRIGGER_ID,
+      type: "button",
+      "aria-label": "Up Next",
+      "aria-haspopup": "dialog",
+      "aria-expanded": String(open),
+      "aria-controls": open ? UP_NEXT_DIALOG_ID : undefined,
+      title: "Up Next",
+    })
+    .on("click", message)
+    .class(buttonClass({ size: count > 0 ? "sm" : "icon-sm" }, cx(count > 0 && "gap-1 px-2 tabular-nums")))
+    .children(
+      Icon.listMusic(h),
+      count > 0 && h.span.class("rounded-full bg-accent px-1.5 text-xs text-foreground").children(String(count)),
+    )
 
 /** The menu of the sleep timer: `Off` and `+5 min` while they apply, the presets, and the chapter end. */
 export const sleepOptions = (sleep: SleepTimer): ReadonlyArray<PickerOption> => [

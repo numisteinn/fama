@@ -24,6 +24,8 @@ export const playerOf = (model: AppModel): PlayerState => ({
   localProgress: model.localProgress,
   stamping: model.stamping,
   isSaveDue: model.isSaveDue,
+  endedChapterNaturally: model.endedChapterNaturally,
+  naturalFinishes: model.naturalFinishes,
   lastSavedAtMs: model.lastSavedAtMs,
   episodes: episodes(model),
   connection: model.connection,
@@ -41,6 +43,8 @@ const withPlayer = (model: AppModel, player: PlayerState): AppModel => ({
   localProgress: player.localProgress,
   stamping: player.stamping,
   isSaveDue: player.isSaveDue,
+  endedChapterNaturally: player.endedChapterNaturally,
+  naturalFinishes: player.naturalFinishes,
   lastSavedAtMs: player.lastSavedAtMs,
 })
 

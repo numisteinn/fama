@@ -1,4 +1,7 @@
-import { EpisodeProgress, PronunciationList, PronunciationRule, UpsertPronunciation, type EpisodeId } from "@fama/contracts"
+import {
+  AddQueueItem, EpisodeProgress, PronunciationList, PronunciationRule, Queue, ReplaceQueue, UpsertPronunciation,
+  type EpisodeId,
+} from "@fama/contracts"
 import { Effect, Redacted, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 
@@ -109,3 +112,22 @@ export const upsertPronunciation = (connection: Connection, input: UpsertPronunc
 
 export const deletePronunciation = (connection: Connection, id: string) =>
   send(connection, "DELETE", `${pronunciationsPath}/${encodeURIComponent(id)}`).pipe(Effect.asVoid)
+
+const queuePath = "/api/queue"
+const encodeAddQueueItem = Schema.encodeSync(AddQueueItem)
+const encodeReplaceQueue = Schema.encodeSync(ReplaceQueue)
+
+export const fetchQueue = (connection: Connection) => sendJson(Queue, connection, "GET", queuePath)
+
+export const replaceQueue = (connection: Connection, input: ReplaceQueue) =>
+  sendJson(Queue, connection, "PUT", queuePath, {
+    withBody: (request) => HttpClientRequest.bodyJsonUnsafe(request, encodeReplaceQueue(input)),
+  })
+
+export const addQueueItem = (connection: Connection, input: AddQueueItem) =>
+  sendJson(Queue, connection, "POST", `${queuePath}/items`, {
+    withBody: (request) => HttpClientRequest.bodyJsonUnsafe(request, encodeAddQueueItem(input)),
+  })
+
+export const removeQueueItem = (connection: Connection, episodeId: EpisodeId) =>
+  sendJson(Queue, connection, "DELETE", `${queuePath}/items/${encodeURIComponent(episodeId)}`)

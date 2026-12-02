@@ -4,6 +4,7 @@ import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { type ApiFailure } from "~/core/api"
 import { filterLibrary, type LibraryQuery } from "~/core/libraryFilter"
+import { QueueOperation } from "~/core/queueState"
 import { LibraryAction, type LibraryEdit } from "~/core/libraryOrganizeState"
 import { hasText, totalMs } from "~/core/timeline"
 import { formatDuration } from "~/lib/format"
@@ -38,6 +39,7 @@ export const LibraryEvents = UiSchema.TaggedEnum({
   ConfirmedDelete: { episodeId: EpisodeId },
   ToggledReader: {},
   Organize: { action: LibraryAction },
+  ChangedQueue: { operation: QueueOperation },
 })
 export type LibraryEvents = typeof LibraryEvents.Type
 
@@ -97,6 +99,8 @@ const rowActions = <M>(props: LibraryProps, item: LibraryRow, h: Html.H<M>, emit
   const { episode, progress } = item
   const { id, title } = episode
   const actions = [
+    { value: "play-next", label: "Play next", disabled: false },
+    { value: "queue-last", label: "Add to queue", disabled: false },
     { value: "edit", label: "Edit title and author", disabled: false },
     { value: "archive", label: episode.archivedAt === null ? "Archive" : "Unarchive", disabled: false },
   ]
@@ -115,6 +119,10 @@ const rowActions = <M>(props: LibraryProps, item: LibraryRow, h: Html.H<M>, emit
     onEmit: {
       Picked: ({ value }) => {
         switch (value) {
+          case "play-next":
+            return emit(LibraryEvents.ChangedQueue({ operation: QueueOperation.Add({ episodeId: id, placement: "next" }) }))
+          case "queue-last":
+            return emit(LibraryEvents.ChangedQueue({ operation: QueueOperation.Add({ episodeId: id, placement: "last" }) }))
           case "edit": return organize(LibraryAction.Edit({ episodeId: id }))
           case "archive": return organize(LibraryAction.Archive({ episodeId: id }))
           case "mark": return organize(LibraryAction.Mark({ episodeId: id }))
