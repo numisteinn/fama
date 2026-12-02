@@ -7,14 +7,18 @@ import {
   EpisodeList,
   EpisodeProgress,
   StartReview,
+  UpsertPronunciation,
   VoiceList,
   VoiceRef,
 } from "@fama/contracts"
-import { Command, Component } from "@effect/ui"
+import { Command, Component, UiSchema } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
 import { Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { ApiFailure, Connection, episodePath, putProgress, send, sendJson } from "~/core/api"
+import {
+  ApiFailure, Connection, deletePronunciation, episodePath, fetchPronunciations, putProgress, send, sendJson,
+  upsertPronunciation,
+} from "~/core/api"
 import { PROGRESS_PREFIX, storedProgress } from "~/core/flags"
 import { SetEpisodeProgress, UpdateEpisode } from "~/libraryOrganizeCommands"
 import { AppMessage } from "~/message"
@@ -59,6 +63,29 @@ export class FetchVoices extends Command.Service<FetchVoices>()("app/FetchVoices
           Effect.catch(() => Effect.succeed(AppMessage.FailedFetchVoices())),
         )
     }),
+  )
+}
+
+const PronunciationRequest = UiSchema.TaggedEnum({
+  Fetch: {}, Upsert: { input: UpsertPronunciation }, Delete: { id: Schema.String },
+})
+
+export class RequestPronunciations extends Command.Service<RequestPronunciations>()("app/RequestPronunciations", {
+  args: { connection: Connection, generation: Schema.Number, request: PronunciationRequest },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(HttpClient.HttpClient, (client) => ({ connection, generation, request }) =>
+      PronunciationRequest.match(request, {
+        Fetch: () => Effect.map(fetchPronunciations(connection), ({ rules }) =>
+          AppMessage.SucceededFetchPronunciations({ generation, rules })),
+        Upsert: ({ input }) => Effect.map(upsertPronunciation(connection, input), (rule) =>
+          AppMessage.SucceededUpsertPronunciation({ generation, rule })),
+        Delete: ({ id }) => Effect.as(deletePronunciation(connection, id), AppMessage.SucceededDeletePronunciation({ generation, id })),
+      }).pipe(
+        Effect.provideService(HttpClient.HttpClient, client),
+        Effect.catch((failure) => Effect.succeed(AppMessage.FailedPronunciationRequest({ generation, failure }))),
+      )),
   )
 }
 
@@ -405,6 +432,7 @@ export class ChangeReviewVoice extends Command.Service<ChangeReviewVoice>()("app
 export type AppCommandServices =
   | FetchEpisodes
   | FetchVoices
+  | RequestPronunciations
   | CreateEpisodeFromSource
   | UploadEpisode
   | RetryEpisode
@@ -422,6 +450,7 @@ export type AppCommandServices =
 export const appCommandsLayer = Layer.mergeAll(
   FetchEpisodes.layer,
   FetchVoices.layer,
+  RequestPronunciations.layer,
   CreateEpisodeFromSource.layer,
   UploadEpisode.layer,
   RetryEpisode.layer,

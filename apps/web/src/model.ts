@@ -1,4 +1,4 @@
-import { Document, Episode, EpisodeId, type JobState, Voice, VoiceRef } from "@fama/contracts"
+import { ClaimPronunciation, Document, Episode, EpisodeId, type JobState, PronunciationRule, Voice, VoiceRef } from "@fama/contracts"
 import { UiSchema } from "@effect/ui"
 import { Option, Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
@@ -81,6 +81,15 @@ export const AppModel = Schema.Struct({
 
   isSettingsOpen: Schema.Boolean,
   isShortcutsOpen: Schema.Boolean,
+  pronunciations: Schema.Struct({
+    open: Schema.Boolean,
+    rules: Schema.NullOr(Schema.Array(PronunciationRule)),
+    search: Schema.String,
+    draft: ClaimPronunciation,
+    editingId: Schema.NullOr(Schema.String),
+    pending: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+  }),
   settingsOpens: Schema.Number,
   screen: Screen,
   screenOpens: Schema.Number,

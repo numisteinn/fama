@@ -1,4 +1,4 @@
-import { ChangeVoice, Document, Episode, EpisodeId, EpisodeProgress, Voice, VoiceRef } from "@fama/contracts"
+import { ChangeVoice, Document, Episode, EpisodeId, EpisodeProgress, PronunciationRule, Voice, VoiceRef } from "@fama/contracts"
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
@@ -104,6 +104,24 @@ export const AppMessage = UiSchema.TaggedEnum({
     speed: Schema.Number,
     rate: Schema.Number,
   },
+
+  // Pronunciation dictionary
+  RequestedOpenPronunciations: {},
+  RequestedClosePronunciations: {},
+  RequestedFetchPronunciations: {},
+  ChangedPronunciationSearch: { value: Schema.String },
+  ChangedPronunciationTerm: { value: Schema.String },
+  ChangedPronunciationSpoken: { value: Schema.String },
+  ChangedPronunciationLanguage: { value: Schema.NullOr(Schema.String) },
+  ChangedPronunciationCase: { value: Schema.Boolean },
+  RequestedEditPronunciation: { id: Schema.String },
+  CancelledEditPronunciation: {},
+  SubmittedPronunciation: {},
+  RequestedDeletePronunciation: { id: Schema.String },
+  SucceededFetchPronunciations: { generation: Schema.Number, rules: Schema.Array(PronunciationRule) },
+  SucceededUpsertPronunciation: { generation: Schema.Number, rule: PronunciationRule },
+  SucceededDeletePronunciation: { generation: Schema.Number, id: Schema.String },
+  FailedPronunciationRequest: { generation: Schema.Number, failure: ApiFailure },
 
   // Player controls
   ClickedPlayPause: {},

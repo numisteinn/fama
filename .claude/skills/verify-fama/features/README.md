@@ -53,6 +53,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Private feed](./private-feed.md): the feed URL from Settings serves RSS with one item for each ready episode, streamable book files, and a WebVTT transcript for episodes with timing files.
 - [Pronunciation dictionary](./pronunciations.md) checks the owner's rules, audio changes, and original text in the Timing file.
 - [Pronunciation dictionary on iPhone](./pronunciations-ios.md) checks search and rule changes against the local API.
+- [Pronunciation dictionary on the web](./pronunciations-web.md) checks rule entry, search, editing, persistence and deletion from Settings.
 - [Timing file](./timing-file.md): each chapter has a `timingUrl` that serves its Segments as JSON, and each start time is where the voice starts that sentence in the real audio.
 - [Up Next](./up-next.md) checks the order, moves, removal and Episode deletion through the local API.
 - [Review before narration](./review.md) lets the owner edit the Document and choose the chapters to narrate.

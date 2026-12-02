@@ -1,4 +1,4 @@
-import { EpisodeProgress, type EpisodeId } from "@fama/contracts"
+import { EpisodeProgress, PronunciationList, PronunciationRule, UpsertPronunciation, type EpisodeId } from "@fama/contracts"
 import { Effect, Redacted, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
 
@@ -95,3 +95,17 @@ export const putProgress = (connection: Connection, episodeId: EpisodeId, progre
     withBody: (request) => HttpClientRequest.bodyJsonUnsafe(request, encodeProgress(progress)),
     isKeepalive: true,
   })
+
+const pronunciationsPath = "/api/pronunciations"
+const encodePronunciation = Schema.encodeSync(UpsertPronunciation)
+
+export const fetchPronunciations = (connection: Connection) =>
+  sendJson(PronunciationList, connection, "GET", pronunciationsPath)
+
+export const upsertPronunciation = (connection: Connection, input: UpsertPronunciation) =>
+  sendJson(PronunciationRule, connection, "PUT", pronunciationsPath, {
+    withBody: (request) => HttpClientRequest.bodyJsonUnsafe(request, encodePronunciation(input)),
+  })
+
+export const deletePronunciation = (connection: Connection, id: string) =>
+  send(connection, "DELETE", `${pronunciationsPath}/${encodeURIComponent(id)}`).pipe(Effect.asVoid)

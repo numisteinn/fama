@@ -1,5 +1,5 @@
 import { Command, Component, UiSchema } from "@effect/ui"
-import { Button, Dialog } from "@effect/ui-kit"
+import { Button, Dialog, DialogTrigger } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Cause, Duration, Effect, Option, Redacted, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -190,12 +190,15 @@ export const SettingsDialogProps = Schema.Struct({
   openId: Schema.Number,
   connection: Connection,
   connectionGeneration: Schema.Number,
+  pronunciationsOpen: Schema.Boolean,
+  pronunciationsId: Schema.String,
 })
 export type SettingsDialogProps = typeof SettingsDialogProps.Type
 
 export const SettingsDialogMessage = UiSchema.TaggedEnum({
   RequestedOpenDialog: {},
   RequestedCloseDialog: {},
+  RequestedPronunciations: {},
   SavedSettingsForm: { connection: Connection },
 })
 export type SettingsDialogMessage = typeof SettingsDialogMessage.Type
@@ -203,6 +206,7 @@ export type SettingsDialogMessage = typeof SettingsDialogMessage.Type
 export const SettingsDialogEvents = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
+  RequestedPronunciations: {},
   Saved: { connection: Connection },
 })
 export type SettingsDialogEvents = typeof SettingsDialogEvents.Type
@@ -217,11 +221,13 @@ export const SettingsDialog = Html.component({
   model: Schema.Null,
   message: SettingsDialogMessage,
   events: SettingsDialogEvents,
+  slots: ["pronunciations"],
 }).make({
   init: () => null,
   update: {
     RequestedOpenDialog: ($) => $.emit(SettingsDialogEvents.RequestedOpen()),
     RequestedCloseDialog: ($) => $.emit(SettingsDialogEvents.RequestedClose()),
+    RequestedPronunciations: ($) => $.emit(SettingsDialogEvents.RequestedPronunciations()),
     SavedSettingsForm: ($, { connection }) => $.emit(SettingsDialogEvents.Saved({ connection })),
   },
   view: (h) =>
@@ -269,6 +275,13 @@ export const SettingsDialog = Html.component({
                     Saved: ({ connection }) => SettingsDialogMessage.SavedSettingsForm({ connection }),
                   },
                 }),
+                h.div.class("mt-5 border-t border-border pt-4").children(
+                  DialogTrigger(h, {
+                    props: { open: h.props.pronunciationsOpen, popupId: h.props.pronunciationsId },
+                    onPress: SettingsDialogMessage.RequestedPronunciations(),
+                  }).class(buttonClass({ variant: "outline" })).children("Pronunciations"),
+                  h.slots.pronunciations,
+                ),
               ),
           ),
         ),
