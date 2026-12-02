@@ -1,6 +1,7 @@
 import { Component } from "@effect/ui"
+import { HtmlCommand } from "@effect/ui/html"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
-import { Story } from "@effect/ui/testing"
+import { Locator, Story } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Option, Redacted } from "effect"
 import { AppComponent } from "~/App"
@@ -10,11 +11,13 @@ import { baseModel, defaultFlags, harbourDays, progressAt, withEpisodes, withPla
 import { AppMessage } from "~/message"
 import { Playback } from "~/playback/model"
 import { publicMediaPath } from "~/core/queries"
+import { READER_PREFS_KEY } from "~/core/flags"
 import {
   ReadSelection,
   ReaderScreenEvents,
   ReaderScreenMessage,
   ReaderScreenNoDeps,
+  SaveReaderPrefs,
   ScrollToMark,
 } from "~/reader/ReaderScreen"
 import { required } from "../../../test/required.ts"
@@ -148,6 +151,95 @@ describe("ReaderScreen", () => {
       s.loaded("timings", timingArgs, { segments })
         .expect(HtmlLocator.role("heading", { name: "Morning" })).toBeAbsent()
         .expect(HtmlLocator.role("button", { name: "Next sentence." })).toExist()
+    }),
+  )
+
+  it.effect("highlights loaded Segments, steps through occurrences, and seeks when a highlight is clicked", () =>
+    Effect.gen(function* () {
+      const props = { episode, origin: "", chapter: 1, offsetMs: 100, isPlaying: false }
+      const scene = yield* HtmlScene.make(ReaderScreenNoDeps, props)
+      const button = (name: string) => HtmlLocator.role("button", { name })
+      const input = HtmlLocator.role("searchbox", { name: "Search transcript" })
+      const counter = HtmlLocator.role("status")
+      const firstId = "reader-match-1-0-6"
+      const secondId = "reader-match-1-1-5"
+      const first = Locator.attr("id", firstId)
+      const second = Locator.attr("id", secondId)
+      scene.keepPending("timings").click(button("Search transcript"))
+        .expectExact(HtmlCommand.Focus)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .type(input, "SENTENCE")
+        .expect(counter).toHaveText("0 matches")
+        .loaded("timings", timingArgs, { segments })
+        .expect(counter).toHaveText("1 / 2")
+        .expect(Locator.inside(Locator.attr("id", "segment-1-0"), Locator.tag("mark"))).toHaveText("sentence")
+        .expect(first).toHaveAttribute("data-active", "true")
+        .expect(second).toHaveAttribute("data-active", "false")
+      scene.subscription(
+        required(scene.subscriptions.find((key) => key.startsWith("first-search-match:"))),
+        ReaderScreenMessage.PickedSearchMatch({ id: firstId, query: "SENTENCE" }),
+      )
+        .expectExact(ScrollToMark.make({ id: firstId, isInstant: true }))
+        .resolve(ScrollToMark, Component.noop)
+        .expect(button("Current sentence")).toExist()
+        .click(button("Next match"))
+        .expectExact(ScrollToMark.make({ id: secondId, isInstant: true }))
+        .resolve(ScrollToMark, Component.noop)
+        .expect(second).toHaveAttribute("data-active", "true")
+        .expect(counter).toHaveText("2 / 2")
+        .keydown(input, "Enter")
+        .expectExact(ScrollToMark.make({ id: firstId, isInstant: true }))
+        .resolve(ScrollToMark, Component.noop)
+        .click(button("Previous match"))
+        .expectExact(ScrollToMark.make({ id: secondId, isInstant: true }))
+        .resolve(ScrollToMark, Component.noop)
+        .click(second)
+        .expectExact(ReadSelection.make({ chapter: 1, segment: 1 }))
+        .resolve(ReadSelection, ReaderScreenMessage.GotSelectionOnClick({ chapter: 1, segment: 1, isSelecting: false }))
+        .emitted(ReaderScreenEvents.PlayFrom({ positionMs: required(episode.chapters[0]).durationMs + 800 }))
+        .expect(button("Current sentence")).toBeAbsent()
+        .click(button("Clear search"))
+        .expectExact(HtmlCommand.Focus)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(input).toHaveValue("")
+        .expect(Locator.tag("mark")).toBeAbsent()
+        .expect(button("Next match")).toBeDisabled()
+        .expect(Locator.attr("id", "segment-1-0")).toHaveAttribute("aria-current", "true")
+    }),
+  )
+
+  it.effect("applies the typography controls and restores all settings for a new ReaderScreen", () =>
+    Effect.gen(function* () {
+      const props = { episode, origin: "", chapter: 1, offsetMs: 0, isPlaying: false }
+      const reader = Locator.attr("id", "reader")
+      const button = (name: string) => HtmlLocator.role("button", { name })
+      const prefs = { size: "xl", font: "serif", theme: "sepia" } as const
+      const save = SaveReaderPrefs.make({ prefs })
+      const scene = yield* HtmlScene.make(ReaderScreenNoDeps, props)
+      scene.loaded("timings", timingArgs, { segments })
+        .expect(reader).toHaveAttribute("data-reader-size", "md")
+        .click(button("Reading settings"))
+        .click(button("XL"))
+        .expectExact(SaveReaderPrefs.make({ prefs: { size: "xl", font: "sans", theme: "system" } }))
+        .resolve(SaveReaderPrefs, Component.noop)
+        .expect(reader).toHaveAttribute("data-reader-size", "xl")
+        .click(button("Serif"))
+        .expectExact(SaveReaderPrefs.make({ prefs: { size: "xl", font: "serif", theme: "system" } }))
+        .resolve(SaveReaderPrefs, Component.noop)
+        .expect(reader).toHaveAttribute("data-reader-font", "serif")
+        .click(button("Sepia"))
+        .expectExact(save)
+        .expect(reader).toHaveAttribute("data-reader-theme", "sepia")
+      try {
+        scene.resolve(SaveReaderPrefs, yield* save.effect)
+        const reopened = yield* HtmlScene.make(ReaderScreenNoDeps, props)
+        reopened.loaded("timings", timingArgs, { segments })
+          .expect(reader).toHaveAttribute("data-reader-size", "xl")
+          .expect(reader).toHaveAttribute("data-reader-font", "serif")
+          .expect(reader).toHaveAttribute("data-reader-theme", "sepia")
+      } finally {
+        localStorage.removeItem(READER_PREFS_KEY)
+      }
     }),
   )
 })

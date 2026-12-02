@@ -1,11 +1,15 @@
 import { Episode, segmentIndexAt } from "@fama/contracts"
 import { Command, Component, Subscription, UiSchema } from "@effect/ui"
-import { Html } from "@effect/ui/html"
+import { Html, HtmlCommand } from "@effect/ui/html"
 import { Effect, Option, Queue, Redacted, Schema, Stream } from "effect"
 import { AudioPlayer } from "~/core/audio"
 import { TimingQuery, publicMediaPath } from "~/core/queries"
 import { chapterStartMs } from "~/core/timeline"
-import { Mark, currentMarkOf, isSameMark, readerView, segmentId, segmentStartsKey, segmentsForChapter, timingUrlsOf } from "~/reader/readerView"
+import { ReaderFont, ReaderPrefs, ReaderSize, ReaderTheme, loadReaderPrefs, saveReaderPrefs } from "~/reader/readerPrefs"
+import {
+  Mark, READER_TOOLBAR_ID, ReaderSearchInput, ReaderSearchToggle, currentMarkOf, firstSearchMarkId, isSameMark,
+  readerView, segmentId, segmentStartsKey, segmentsForChapter, timingUrlsOf,
+} from "~/reader/readerView"
 
 export { Mark, isSameMark, segmentId }
 
@@ -15,10 +19,11 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
 const SETTLE_MS = 150
 
 const sightBottom = (): number => window.innerHeight - (document.querySelector("footer")?.offsetHeight ?? 0)
+const sightTop = (): number => Math.max(0, document.getElementById(READER_TOOLBAR_ID)?.getBoundingClientRect().bottom ?? 0)
 
 export const isInSight = (element: Element): boolean => {
   const rect = element.getBoundingClientRect()
-  return rect.bottom > 0 && rect.top < sightBottom()
+  return rect.bottom > sightTop() && rect.top < sightBottom()
 }
 
 export const ReaderScreenProps = Schema.Struct({
@@ -33,6 +38,11 @@ export type ReaderScreenProps = typeof ReaderScreenProps.Type
 export const ReaderScreenModel = Schema.Struct({
   isFollowing: Schema.Boolean,
   maybeShownMark: Schema.Option(Mark),
+  isSearchOpen: Schema.Boolean,
+  searchQuery: Schema.String,
+  activeSearchId: Schema.NullOr(Schema.String),
+  isSettingsOpen: Schema.Boolean,
+  prefs: ReaderPrefs,
 })
 export type ReaderScreenModel = typeof ReaderScreenModel.Type
 
@@ -43,6 +53,18 @@ export const ReaderScreenMessage = UiSchema.TaggedEnum({
   SettledScrollByHand: { isMarkInView: Schema.Boolean },
   TickedAudioTime: { offsetMs: Schema.Number, atMs: Schema.Number },
   RequestedScrollToMark: { mark: Mark, isInstant: Schema.Boolean },
+  ToggledSearch: {},
+  ChangedSearch: { query: Schema.String },
+  ClearedSearch: {},
+  PickedSearchMatch: { id: Schema.String, query: Schema.String },
+  ToggledSettings: {},
+  ChangedReaderPrefs: {
+    changes: Schema.Struct({
+      size: Schema.optional(ReaderSize),
+      font: Schema.optional(ReaderFont),
+      theme: Schema.optional(ReaderTheme),
+    }),
+  },
 })
 export type ReaderScreenMessage = typeof ReaderScreenMessage.Type
 
@@ -72,18 +94,28 @@ export const ScrollToMark = Command.make(
     Effect.sync(() => {
       const element = document.getElementById(id)
       if (element) {
-        const space = sightBottom()
+        const ceiling = sightTop()
+        const space = Math.max(0, sightBottom() - ceiling)
         const { top, bottom } = element.getBoundingClientRect()
-        if (top < space * 0.15 || bottom > space * 0.7) {
+        if (top < ceiling + space * 0.15 || bottom > ceiling + space * 0.7) {
           const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
           window.scrollTo({
-            top: window.scrollY + top - space * 0.3,
+            top: window.scrollY + top - ceiling - space * 0.3,
             behavior: isInstant || isReduced ? "instant" : "smooth",
           })
         }
       }
       return Component.noop
     }),
+)
+
+export const SaveReaderPrefs = Command.make(
+  "reader/SaveReaderPrefs",
+  { args: { prefs: ReaderPrefs } },
+  ({ prefs }) => Effect.sync(() => {
+    saveReaderPrefs(prefs)
+    return Component.noop
+  }),
 )
 
 export const ReaderScreenNoDeps = Html.component({
@@ -104,7 +136,15 @@ export const ReaderScreenNoDeps = Html.component({
     },
   },
 }).make({
-  init: () => ({ isFollowing: true, maybeShownMark: Option.none() }),
+  init: () => ({
+    isFollowing: true,
+    maybeShownMark: Option.none(),
+    isSearchOpen: false,
+    searchQuery: "",
+    activeSearchId: null,
+    isSettingsOpen: false,
+    prefs: loadReaderPrefs(),
+  }),
   update: {
     ClickedSegment: ($, { chapter, segment }) =>
       $.run(ReadSelection.make({ chapter, segment })),
@@ -140,6 +180,32 @@ export const ReaderScreenNoDeps = Html.component({
       $.evolve({ maybeShownMark: Option.some(mark) }).run(
         ScrollToMark.make({ id: segmentId(mark), isInstant }),
       ),
+    ToggledSearch: ($) => {
+      if ($.model.isSearchOpen) {
+        return $.evolve({ isSearchOpen: false, searchQuery: "", activeSearchId: null })
+          .run(HtmlCommand.focus(ReaderSearchToggle, () => Component.noop))
+      }
+      return $.evolve({ isSearchOpen: true }).run(HtmlCommand.focus(ReaderSearchInput, () => Component.noop))
+    },
+    ChangedSearch: ($, { query }) => $.model.searchQuery === query
+      ? $.model
+      : $.evolve({ searchQuery: query, activeSearchId: null }),
+    ClearedSearch: ($) => $.evolve({ searchQuery: "", activeSearchId: null })
+      .run(HtmlCommand.focus(ReaderSearchInput, () => Component.noop)),
+    PickedSearchMatch: ($, { id, query }) => query !== $.model.searchQuery
+      ? $.model
+      : $.evolve({ activeSearchId: id, isFollowing: false, maybeShownMark: Option.none() })
+        .run(ScrollToMark.make({ id, isInstant: true })),
+    ToggledSettings: ($) => $.evolve({ isSettingsOpen: !$.model.isSettingsOpen }),
+    ChangedReaderPrefs: ($, { changes }) => {
+      const current = $.model.prefs
+      const prefs = {
+        size: changes.size ?? current.size,
+        font: changes.font ?? current.font,
+        theme: changes.theme ?? current.theme,
+      }
+      return $.evolve({ prefs }).run(SaveReaderPrefs.make({ prefs }))
+    },
   },
   subscriptions: ({ model, props, queries }) => {
     const maybeMark = currentMarkOf(props, queries.timings)
@@ -148,8 +214,15 @@ export const ReaderScreenNoDeps = Html.component({
       Option.isSome(maybeMark) &&
       !Option.exists(model.maybeShownMark, (shown) => isSameMark(shown, maybeMark.value))
     const startsKey = props.isPlaying ? segmentStartsKey(props, queries.timings) : ""
+    const firstSearchId = model.isSearchOpen && model.activeSearchId === null && model.searchQuery.trim().length > 0
+      ? firstSearchMarkId(props.episode, queries.timings, model.searchQuery)
+      : undefined
 
     return [
+      firstSearchId !== undefined &&
+        Subscription.make("first-search-match", [firstSearchId, model.searchQuery], ([id, query]) =>
+          Stream.make(ReaderScreenMessage.PickedSearchMatch({ id, query })),
+        ),
       shouldScroll &&
         Option.isSome(maybeMark) &&
         Subscription.make(
@@ -255,10 +328,16 @@ export const ReaderScreenNoDeps = Html.component({
     ]
   },
   view: (h, model) =>
-    readerView(h, h.props, h.queries.timings, model.isFollowing, {
+    readerView(h, h.props, h.queries.timings, model, {
       clickedSegment: ReaderScreenMessage.ClickedSegment,
       keyboardSegment: (mark) => ReaderScreenMessage.GotSelectionOnClick({ ...mark, isSelecting: false }),
       clickedFollow: ReaderScreenMessage.ClickedFollow,
+      toggledSearch: ReaderScreenMessage.ToggledSearch,
+      changedSearch: (query) => ReaderScreenMessage.ChangedSearch({ query }),
+      clearedSearch: ReaderScreenMessage.ClearedSearch,
+      pickedSearchMatch: (id) => ReaderScreenMessage.PickedSearchMatch({ id, query: model.searchQuery }),
+      toggledSettings: ReaderScreenMessage.ToggledSettings,
+      changedPrefs: (changes) => ReaderScreenMessage.ChangedReaderPrefs({ changes }),
     }),
 })
 

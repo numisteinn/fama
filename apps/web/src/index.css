@@ -90,6 +90,55 @@
 
 /* The Position slider: a native range input drawn like the old base-ui slider. */
 @layer components {
+  .reader-article {
+    --color-foreground: var(--foreground);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+  }
+
+  .reader-article[data-reader-theme="paper"] {
+    color-scheme: light;
+    --background: #fffdf8;
+    --foreground: #24211d;
+    --muted-foreground: #655e55;
+    --accent: #f0ece4;
+    --ring: #695a48;
+    background: var(--background);
+  }
+
+  .reader-article[data-reader-theme="sepia"] {
+    color-scheme: light;
+    --background: #f4e7cf;
+    --foreground: #332719;
+    --muted-foreground: #69533c;
+    --accent: #ead9bb;
+    --ring: #765a3a;
+    background: var(--background);
+  }
+
+  .reader-article[data-reader-theme="dark"] {
+    color-scheme: dark;
+    --background: #151515;
+    --foreground: #ededed;
+    --muted-foreground: #aaa;
+    --accent: #292929;
+    --ring: #a1a1a1;
+    background: var(--background);
+  }
+
+  .reader-article mark[data-active] {
+    border-radius: 0.16em;
+    background: light-dark(#f8e1a3, #624617);
+    color: light-dark(#2e220d, #fff2cb);
+    box-decoration-break: clone;
+  }
+
+  .reader-article mark[data-active="true"] {
+    background: light-dark(#ffbf53, #f0b449);
+    color: #241606;
+    box-shadow: 0 0 0 1px light-dark(#8a500f, #ffe3a3);
+  }
+
   .scrubber {
     display: block;
     width: 100%;

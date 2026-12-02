@@ -28,10 +28,11 @@ export type Flags = typeof Flags.Type
 
 /** `fama.progress.<episodeId>` holds that episode's `EpisodeProgress` as JSON. */
 export const PROGRESS_PREFIX = "fama.progress."
+export const READER_PREFS_KEY = "fama.reader.prefs"
 const decodeProgress = Schema.decodeUnknownOption(EpisodeProgress)
 
-/** Reads a JSON value the React app stored. Missing, broken or blocked storage gives `undefined`. */
-function read(key: string): unknown {
+/** Reads a JSON value. Missing, broken or blocked storage gives `undefined`. */
+export function readStoredJson(key: string): unknown {
   try {
     const raw = localStorage.getItem(key)
     return raw === null ? undefined : JSON.parse(raw)
@@ -49,7 +50,7 @@ function storedProgressEntries(): Record<string, EpisodeProgress> {
     for (let index = 0; index < localStorage.length; index++) {
       const key = localStorage.key(index)
       if (key === null || !key.startsWith(PROGRESS_PREFIX)) continue
-      Option.map(decodeProgress(read(key)), (progress) => {
+      Option.map(decodeProgress(readStoredJson(key)), (progress) => {
         entries[key.slice(PROGRESS_PREFIX.length)] = progress
       })
     }
@@ -89,12 +90,12 @@ export const storedSettings = (): {
   rate: number
 } => ({
   connection: {
-    token: apiToken(asString(read("fama.token")) ?? ""),
-    origin: (asString(read("fama.origin")) ?? "").trim().replace(/\/+$/, ""),
+    token: apiToken(asString(readStoredJson("fama.token")) ?? ""),
+    origin: (asString(readStoredJson("fama.origin")) ?? "").trim().replace(/\/+$/, ""),
   },
-  maybeVoice: Option.fromNullishOr(asString(read("fama.voice")) as VoiceRef | undefined),
-  speed: asNumber(read("fama.speed")) ?? 1,
-  rate: asNumber(read("fama.rate")) ?? 1,
+  maybeVoice: Option.fromNullishOr(asString(readStoredJson("fama.voice")) as VoiceRef | undefined),
+  speed: asNumber(readStoredJson("fama.speed")) ?? 1,
+  rate: asNumber(readStoredJson("fama.rate")) ?? 1,
 })
 
 /** Settings from localStorage at boot. */
