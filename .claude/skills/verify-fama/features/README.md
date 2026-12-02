@@ -33,6 +33,8 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 
 - [Add a link](./add-link.md): paste a web article link on the web or the iPhone, and get a narrated episode with the real title, the detected language and the default voice.
 - [Add a file](./add-file.md): attach one or many PDF, EPUB, Markdown or text files, or drop a folder, and get one episode for each, with one chapter for each table-of-contents entry.
+- [Managed sign-in](./auth.md) checks disabled providers, Login link redemption and Client token logout through the API.
+- [Managed sign-in on the web and iPhone](./auth-clients.md) checks Settings, Login links, Client token logout and DIY startup.
 - [Auto-download on iPhone](./auto-download-ios.md) checks foreground Wi-Fi downloads, storage use, and the cache cap.
 - [Bookmarks](./bookmarks.md) checks Bookmark creation, note edits, list order and deletion through the API.
 - [Bookmarks on iPhone](./bookmarks-ios.md) checks Player saves, Read-along highlights, notes, seek, deletion and Markdown sharing.
@@ -40,7 +42,6 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Empty Library](./empty-library.md): see folded Pan when the Library has no Episodes.
 - [Organize the iPhone Library](./library-organize-ios.md): search and sort Episodes, filter by listening state, and change Episode details, Archive status, and progress.
 - [Organize the web Library](./library-organize-web.md) covers search, filters, sort, Archive, progress and metadata edits.
-- [Managed sign-in](./auth.md) checks disabled providers, Login link redemption and Client token logout through the API.
 - [Narrate again](./narrate-again.md) checks Chapter reuse, new timing and Book files, and the feed transcript through the API.
 - [Narrate again on iPhone](./narrate-again-ios.md) edits chapter text, voice and speed on a Ready or Failed Episode and reloads replaced audio and Reader text.
 - [Narrate again on the web](./narrate-again-web.md) edits Chapter text, Voice and speed, and checks replacement audio and Read-along timing.

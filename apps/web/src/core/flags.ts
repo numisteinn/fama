@@ -18,6 +18,7 @@ export type StoredProgress = typeof StoredProgress.Type
 /** Settings read from localStorage at boot. */
 export const Flags = Schema.Struct({
   token: ApiToken,
+  loginToken: Schema.optionalKey(ApiToken),
   origin: Schema.String,
   voice: Schema.NullOr(VoiceRef),
   speed: Schema.Number,

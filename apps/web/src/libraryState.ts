@@ -22,6 +22,7 @@ export const fetchLibrary = (model: AppModel): { model: AppModel; command: AppCo
 }
 
 export const fetchEpisodes: Step = (model) => {
+  if (model.authAction === "verify") return { model }
   const library = fetchLibrary(model)
   return { model: library.model, commands: [library.command] }
 }

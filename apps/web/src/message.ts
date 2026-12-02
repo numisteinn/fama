@@ -1,10 +1,10 @@
 import {
-  Bookmark, BookmarkId, ChangeVoice, CreateBookmark, Document, Episode, EpisodeId, EpisodeProgress,
+  AuthConfig, Bookmark, BookmarkId, ChangeVoice, CreateBookmark, Document, Episode, EpisodeId, EpisodeProgress,
   PronunciationRule, Voice, VoiceRef,
 } from "@fama/contracts"
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
-import { ApiFailure, Connection } from "~/core/api"
+import { ApiFailure, ApiToken, Connection } from "~/core/api"
 import { QueueOperation } from "~/core/queueState"
 import { StoredProgress } from "~/core/flags"
 import { LibraryAction, LibraryWrite } from "~/core/libraryOrganizeState"
@@ -128,6 +128,12 @@ export const AppMessage = UiSchema.TaggedEnum({
 
   // Settings (child events from `SettingsDialog`)
   RequestedOpenSettings: {},
+  GotAuthConfig: { origin: Schema.String, openId: Schema.Number, config: Schema.NullOr(AuthConfig) },
+  RequestedEmailLink: { email: Schema.String },
+  FinishedEmailLink: { generation: Schema.Number, error: Schema.NullOr(Schema.String) },
+  FinishedEmailVerify: { generation: Schema.Number, token: Schema.NullOr(ApiToken), error: Schema.NullOr(Schema.String) },
+  RequestedSignOut: {},
+  FinishedSignOut: { generation: Schema.Number, error: Schema.NullOr(Schema.String) },
   RequestedCloseSettings: {},
   ClosedShortcuts: {},
   ToggledShortcuts: {},

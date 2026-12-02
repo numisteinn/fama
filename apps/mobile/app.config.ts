@@ -1,6 +1,7 @@
 import type { ExpoConfig } from "expo/config"
 
 const bundleIdentifier = "dev.fama.app"
+const usesAppleSignIn = process.env.FAMA_APPLE_SIGN_IN === "1"
 
 const dmSans = [
   "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
@@ -29,6 +30,7 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier,
     supportsTablet: false,
+    usesAppleSignIn,
     infoPlist: {
       UIBackgroundModes: ["audio"],
       // Self-hosted servers often run on plain HTTP inside a LAN or tailnet.
@@ -39,6 +41,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    usesAppleSignIn ? "expo-apple-authentication" : "./plugins/withoutAppleSignIn.cjs",
     // Expo SDK 58's prebuilt Release frameworks need iOS 17. The prebuild default is 16.4.
     ["expo-build-properties", { ios: { deploymentTarget: "17.0" } }],
     ["expo-font", { ios: { fonts: dmSans } }],

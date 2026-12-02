@@ -1,3 +1,4 @@
+import { Option, Redacted } from "effect"
 import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
 import { PronunciationDialog } from "~/components/PronunciationDialog"
@@ -16,6 +17,14 @@ export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
   const pronunciationsId = "pronunciations"
   return SettingsDialog(h, {
     props: {
+      signIn: {
+        config: model.authConfig,
+        signedIn: Redacted.value(model.connection.token) !== "" &&
+          !Option.exists(model.maybeLibraryFailure, (failure) => failure.status === 401),
+        busy: model.authAction !== null,
+        emailSent: model.emailSent,
+        error: model.authError,
+      },
       open: model.isSettingsOpen,
       autoArchiveOnFinish: model.autoArchiveOnFinish,
       openId: model.settingsOpens,
@@ -25,6 +34,8 @@ export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
       pronunciationsId,
     },
     onEmit: {
+      RequestedEmailLink: ({ email }) => AppMessage.RequestedEmailLink({ email }),
+      RequestedSignOut: () => AppMessage.RequestedSignOut(),
       RequestedOpen: () => AppMessage.RequestedOpenSettings(),
       RequestedClose: () => AppMessage.RequestedCloseSettings(),
       RequestedPronunciations: () => AppMessage.RequestedOpenPronunciations(),

@@ -3,6 +3,7 @@ import { Button, Dialog, DialogTrigger } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Cause, Duration, Effect, Option, Redacted, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { SignInDialog, SignInProps } from "~/components/SignInDialog"
 import { type ApiFailure, ApiToken, Connection, apiToken } from "~/core/api"
 import { FeedQuery } from "~/core/queries"
 import { buttonClass } from "~/ui/button"
@@ -186,6 +187,7 @@ export const SettingsForm = Html.component({
 // --- Settings dialog wrapper ---
 
 export const SettingsDialogProps = Schema.Struct({
+  signIn: SignInProps,
   open: Schema.Boolean,
   autoArchiveOnFinish: Schema.Boolean,
   openId: Schema.Number,
@@ -202,11 +204,15 @@ export const SettingsDialogMessage = UiSchema.TaggedEnum({
   RequestedPronunciations: {},
   ToggledAutoArchive: { checked: Schema.Boolean },
   SavedSettingsForm: { connection: Connection },
+  RequestedEmailLink: { email: Schema.String },
+  RequestedSignOut: {},
 })
 export type SettingsDialogMessage = typeof SettingsDialogMessage.Type
 
 export const SettingsDialogEvents = UiSchema.TaggedEnum({
   RequestedOpen: {},
+  RequestedEmailLink: { email: Schema.String },
+  RequestedSignOut: {},
   RequestedClose: {},
   RequestedPronunciations: {},
   ToggledAutoArchive: { checked: Schema.Boolean },
@@ -228,14 +234,28 @@ export const SettingsDialog = Html.component({
 }).make({
   init: () => null,
   update: {
+    RequestedEmailLink: ($, { email }) => $.emit(SettingsDialogEvents.RequestedEmailLink({ email })),
+    RequestedSignOut: ($) => $.emit(SettingsDialogEvents.RequestedSignOut()),
     RequestedOpenDialog: ($) => $.emit(SettingsDialogEvents.RequestedOpen()),
     RequestedCloseDialog: ($) => $.emit(SettingsDialogEvents.RequestedClose()),
     RequestedPronunciations: ($) => $.emit(SettingsDialogEvents.RequestedPronunciations()),
     ToggledAutoArchive: ($, { checked }) => $.emit(SettingsDialogEvents.ToggledAutoArchive({ checked })),
     SavedSettingsForm: ($, { connection }) => $.emit(SettingsDialogEvents.Saved({ connection })),
   },
-  view: (h) =>
-    Dialog(h, {
+  view: (h) => {
+    const form = SettingsForm(h, {
+      key: String(h.props.openId),
+      props: {
+        initialConnection: h.props.connection,
+        connectionGeneration: h.props.connectionGeneration,
+        openId: h.props.openId,
+      },
+      onEmit: {
+        Saved: ({ connection }) => SettingsDialogMessage.SavedSettingsForm({ connection }),
+      },
+    })
+    const useOwnServer = h.props.signIn.config?.email === true && !h.props.signIn.signedIn
+    return Dialog(h, {
       props: { open: h.props.open, id: "settings" },
       onEmit: {
         RequestedOpen: () => SettingsDialogMessage.RequestedOpenDialog(),
@@ -258,7 +278,7 @@ export const SettingsDialog = Html.component({
             dialog
               .popup(
                 h.div.class(
-                  "fixed top-1/2 left-1/2 z-50 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-popover p-5 text-foreground shadow-[0_16px_48px_rgb(0_0_0/0.45)] outline-none transition-[opacity,scale] duration-200 ease-out data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
+                  "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-popover p-5 text-foreground shadow-[0_16px_48px_rgb(0_0_0/0.45)] outline-none transition-[opacity,scale] duration-200 ease-out data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
                 ),
               )
               .children(
@@ -268,17 +288,20 @@ export const SettingsDialog = Html.component({
                     .close(h.button.attr("aria-label", "Close").class(buttonClass({ size: "icon-sm" })))
                     .children(Icon.x(h)),
                 ),
-                SettingsForm(h, {
+                SignInDialog(h, {
                   key: String(h.props.openId),
-                  props: {
-                    initialConnection: h.props.connection,
-                    connectionGeneration: h.props.connectionGeneration,
-                    openId: h.props.openId,
-                  },
+                  props: h.props.signIn,
                   onEmit: {
-                    Saved: ({ connection }) => SettingsDialogMessage.SavedSettingsForm({ connection }),
+                    RequestLink: ({ email }) => SettingsDialogMessage.RequestedEmailLink({ email }),
+                    SignOut: () => SettingsDialogMessage.RequestedSignOut(),
                   },
                 }),
+                useOwnServer
+                  ? h.details.class("border-t border-border pt-3").children(
+                      h.summary.class("mb-3 cursor-pointer text-sm").children("Use your own server"),
+                      form,
+                    )
+                  : form,
                 h.label.class("mt-4 flex min-h-10 cursor-pointer items-center justify-between gap-3 border-t border-border pt-3 text-sm").children(
                   "Auto-archive finished episodes",
                   h.input
@@ -297,5 +320,6 @@ export const SettingsDialog = Html.component({
               ),
           ),
         ),
-    }),
+    })
+  },
 })

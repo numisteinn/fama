@@ -1,6 +1,7 @@
 import {
-  AddQueueItem, Bookmark, type BookmarkId, BookmarkList, CreateBookmark, EpisodeProgress, type EpisodeId,
-  PronunciationList, PronunciationRule, Queue, ReplaceQueue, Timing, UpdateBookmark, UpsertPronunciation,
+  AddQueueItem, AuthConfig, AuthSession, Bookmark, type BookmarkId, BookmarkList, CreateBookmark, EmailAuthStart,
+  EmailAuthVerify, EpisodeProgress, type EpisodeId, PronunciationList, PronunciationRule, Queue, ReplaceQueue, Timing,
+  UpdateBookmark, UpsertPronunciation,
 } from "@fama/contracts"
 import { Effect, Redacted, Schema } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http"
@@ -154,3 +155,23 @@ export const addQueueItem = (connection: Connection, input: AddQueueItem) =>
 
 export const removeQueueItem = (connection: Connection, episodeId: EpisodeId) =>
   sendJson(Queue, connection, "DELETE", `${queuePath}/items/${encodeURIComponent(episodeId)}`)
+
+const publicConnection = (origin: string): Connection => ({ origin, token: apiToken("") })
+const encodeEmailStart = Schema.encodeSync(EmailAuthStart)
+const encodeEmailVerify = Schema.encodeSync(EmailAuthVerify)
+
+export const fetchAuthConfig = (origin: string) =>
+  sendJson(AuthConfig, publicConnection(origin), "GET", "/api/auth/config")
+
+export const startEmailAuth = (origin: string, email: string) =>
+  send(publicConnection(origin), "POST", "/api/auth/email/start", (request) =>
+    HttpClientRequest.bodyJsonUnsafe(request, encodeEmailStart({ email })),
+  ).pipe(Effect.asVoid)
+
+export const verifyEmailAuth = (token: ApiToken) =>
+  sendJson(AuthSession, publicConnection(""), "POST", "/api/auth/email/verify", {
+    withBody: (request) => HttpClientRequest.bodyJsonUnsafe(request, encodeEmailVerify({ token: Redacted.value(token) })),
+  }).pipe(Effect.map((session) => apiToken(session.token)))
+
+export const logoutClientToken = (connection: Connection) =>
+  send(connection, "POST", "/api/auth/logout").pipe(Effect.asVoid)

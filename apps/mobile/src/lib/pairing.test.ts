@@ -24,6 +24,24 @@ describe("routeSystemPath", () => {
     expect(takePairing()).toEqual({ _tag: "Invalid", reason: "The server must use https." })
   })
 
+  it("keeps the M2 sign-in link out of the router and takes it only once", () => {
+    const loginToken = "a".repeat(43)
+    expect(routeSystemPath(`fama://auth?token=${loginToken}`, true)).toBe("/")
+    expect(takePairing()).toEqual({ _tag: "EmailLogin", loginToken, serverUrl: null })
+    expect(takePairing()).toBeNull()
+
+    expect(routeSystemPath(`fama://auth?token=${loginToken}&server=https%3A%2F%2Ffama.example`, false)).toBeNull()
+    expect(takePairing()).toEqual({ _tag: "EmailLogin", loginToken, serverUrl: "https://fama.example" })
+  })
+
+  it("rejects invalid sign-in tokens and invalid explicit servers", () => {
+    expect(routeSystemPath("fama://auth?token=%", false)).toBeNull()
+    expect(takePairing()).toEqual({ _tag: "Invalid", reason: "This sign-in link is invalid." })
+
+    expect(routeSystemPath(`fama://auth?token=${"b".repeat(43)}&server=http%3A%2F%2Ffama.example`, false)).toBeNull()
+    expect(takePairing()).toEqual({ _tag: "Invalid", reason: "The server must use https." })
+  })
+
   it("passes other links through and offers nothing", () => {
     for (const path of ["fama://expo-sharing", "/library", "fama://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"]) {
       expect(routeSystemPath(path, true)).toBe(path)

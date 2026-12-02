@@ -3,12 +3,15 @@ import { BrowserHost } from "@effect/ui/html"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { App } from "~/App"
+import { loginLink } from "~/authUpdate"
 import { AudioPlayer } from "~/core/audio"
 import { flags } from "~/core/flags"
 import { FamaApi, FamaConnection } from "~/core/services"
 import "~/index.css"
 
-const initialFlags = Effect.runSync(flags)
+const callback = loginLink(window.location.href)
+if (callback !== null) window.history.replaceState(window.history.state, "", callback.cleanPath)
+const initialFlags = { ...Effect.runSync(flags), ...(callback === null ? {} : { loginToken: callback.token }) }
 const initialConnection = { origin: initialFlags.origin, token: initialFlags.token }
 
 const appServices = Layer.mergeAll(

@@ -1,4 +1,6 @@
-import { ClaimPronunciation, Document, Episode, EpisodeId, type JobState, PronunciationRule, Voice, VoiceRef } from "@fama/contracts"
+import {
+  AuthConfig, ClaimPronunciation, Document, Episode, EpisodeId, type JobState, PronunciationRule, Voice, VoiceRef,
+} from "@fama/contracts"
 import { UiSchema } from "@effect/ui"
 import { Option, Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
@@ -84,6 +86,10 @@ export const AppModel = Schema.Struct({
   armedDeletes: Schema.Array(EpisodeId),
   rowErrors: Schema.Record(Schema.String, Schema.String),
 
+  authConfig: Schema.NullOr(AuthConfig),
+  authAction: Schema.NullOr(Schema.Literals(["email", "verify", "logout"])),
+  authError: Schema.NullOr(Schema.String),
+  emailSent: Schema.Boolean,
   isSettingsOpen: Schema.Boolean,
   isShortcutsOpen: Schema.Boolean,
   pronunciations: Schema.Struct({

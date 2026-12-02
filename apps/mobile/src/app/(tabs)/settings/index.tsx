@@ -1,10 +1,12 @@
+import { parseServerUrl } from "@fama/contracts"
 import * as Clipboard from "expo-clipboard"
 import * as Haptics from "expo-haptics"
 import { Link } from "expo-router"
 import { useEffect, useState } from "react"
 import { ActionSheetIOS, Alert, Keyboard, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native"
+import { SignInSheet } from "../../../components/SignInSheet"
 import { Button, Icon, Tap } from "../../../components/ui"
-import { ApiError } from "../../../lib/api"
+import { ApiError, normalizeServerUrl } from "../../../lib/api"
 import { STORAGE_CAPS } from "../../../lib/autoDownload"
 import { useDownloads } from "../../../lib/downloads"
 import { useQueue } from "../../../lib/queue"
@@ -14,16 +16,18 @@ import { colors, fonts, radius, space } from "../../../theme"
 type Check = { _tag: "Idle" } | { _tag: "Checking" } | { _tag: "Ok" } | { _tag: "Failed"; message: string }
 
 export default function SettingsScreen() {
-  const { connection, api, save } = useSettings()
-  const [serverUrl, setServerUrl] = useState(connection?.serverUrl ?? "")
+  const { serverUrl: savedServer, connection, api, save } = useSettings()
+  const [serverUrl, setServerUrl] = useState(savedServer)
+  const [editedServer, setEditedServer] = useState(savedServer)
   const [token, setToken] = useState(connection?.token ?? "")
   const [check, setCheck] = useState<Check>({ _tag: "Idle" })
 
   // A pairing link can change the connection while this screen is open.
   useEffect(() => {
-    setServerUrl(connection?.serverUrl ?? "")
+    setServerUrl(savedServer)
+    setEditedServer(savedServer)
     setToken(connection?.token ?? "")
-  }, [connection])
+  }, [savedServer, connection])
 
   useEffect(() => {
     if (!api) return setCheck({ _tag: "Idle" })
@@ -39,7 +43,12 @@ export default function SettingsScreen() {
     }
   }, [api])
 
-  const dirty = serverUrl.trim() !== (connection?.serverUrl ?? "") || token.trim() !== (connection?.token ?? "")
+  const authTarget = parseServerUrl(normalizeServerUrl(editedServer))
+  const authServer = authTarget._tag === "Ok" ? authTarget.serverUrl : ""
+  const activeServer = parseServerUrl(savedServer)
+  const signedIn = connection !== null && check._tag !== "Failed" &&
+    activeServer._tag === "Ok" && activeServer.serverUrl === authServer
+  const dirty = serverUrl.trim() !== savedServer || token.trim() !== (connection?.token ?? "")
 
   const feed = async (action: "podcasts" | "copy") => {
     if (!api) return
@@ -65,6 +74,7 @@ export default function SettingsScreen() {
           style={styles.input}
           value={serverUrl}
           onChangeText={setServerUrl}
+          onEndEditing={({ nativeEvent }) => setEditedServer(nativeEvent.text)}
           placeholder="Server URL"
           placeholderTextColor={colors.textTertiary}
           keyboardType="url"
@@ -99,6 +109,8 @@ export default function SettingsScreen() {
       ) : (
         <Status check={check} />
       )}
+
+      <SignInSheet serverUrl={authServer} signedIn={signedIn} />
 
       <View style={styles.group}>
         <Link href="/settings/pronunciations" asChild>

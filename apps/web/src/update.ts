@@ -1,6 +1,5 @@
 import type { EpisodeId, SourceInput, VoiceRef } from "@fama/contracts"
-import { Option, Record, Redacted } from "effect"
-import { type Connection, isSameConnection } from "~/core/api"
+import { Option, Record } from "effect"
 import { SetAudioRate } from "~/core/audio"
 import * as Batch from "~/core/batch"
 import { type Flags } from "~/core/flags"
@@ -9,9 +8,7 @@ import { SPEEDS } from "~/core/voices"
 import {
   CreateEpisodeFromSource,
   DeleteEpisode,
-  FetchVoices,
   RetryEpisode,
-  StoreConnection,
   StoreSetting,
   UploadEpisode,
   WaitBeforeDisarmDelete,
@@ -22,6 +19,9 @@ import {
   endedChapterWithSleep,
   featureDefaults,
   featureHandlers,
+  followStoredConnection,
+  initAuth,
+  openSettings,
   pickedSleep,
   reconcileQueueAutoAdvance,
   requestQueue,
@@ -89,70 +89,22 @@ export const initApp = (flags: Flags): UpdateResult => {
     maybeScrubMs: Option.none(),
     ...sleepDefaults(),
   }
-  return combine(model, [fetchEpisodes, requestQueue, (state) => ({
-    model: state,
-    commands: [FetchVoices.make({ connection, generation: 0 }), focusAddText()],
-  })])
+  return initAuth(model, flags.loginToken)
 }
 
 // CONNECTION
-
-/** Moves to `connection` as a new generation, dropping old voices and responses and refreshing queries. */
-const changeConnection = (model: AppModel, connection: Connection): AppModel => {
-  const sameOrigin = connection.origin === model.connection.origin
-  return {
-    ...model,
-    connection,
-    connectionGeneration: model.connectionGeneration + 1,
-    ...featureDefaults,
-    voices: [],
-    reviewSaves: sameOrigin ? model.reviewSaves : {},
-    reviewVoices: sameOrigin ? model.reviewVoices : {},
-    reviewStarts: sameOrigin ? model.reviewStarts : {},
-    narrateAgainSubmits: sameOrigin ? model.narrateAgainSubmits : {},
-  }
-}
 
 /** A response fetched for the current connection generation. */
 const isCurrent = (model: AppModel, generation: number) => generation === model.connectionGeneration
 
 // SETTINGS
 
-/** Saves the token and server and closes the dialog. A changed connection refetches; a new 401 opens it again. */
-const saveSettings = (connection: Connection): Step => (model) => {
-  const isChanged =
-    Redacted.value(connection.token) !== Redacted.value(model.connection.token) ||
-    connection.origin !== model.connection.origin
-  if (!isChanged) {
-    return {
-      model: { ...model, isSettingsOpen: false },
-      commands: [StoreConnection.make({ connection })],
-    }
-  }
-  const changed = changeConnection(model, connection)
-  return combine({ ...changed, isSettingsOpen: false }, [
-    (state) => ({ model: state, commands: [StoreConnection.make({ connection })] }),
-    fetchEpisodes,
-    requestQueue,
-    (state) => ({ model: state, commands: [FetchVoices.make({ connection, generation: state.connectionGeneration })] }),
-  ])
-}
-
-/** Follows a token or server saved in another tab: the library and voices refetch and `connectionGeneration` refreshes queries. */
-const followStoredConnection = (connection: Connection): Step => (model) => {
-  if (isSameConnection(connection, model.connection)) return { model }
-  return combine(changeConnection(model, connection), [fetchEpisodes, requestQueue, (state) => ({
-    model: state,
-    commands: [FetchVoices.make({ connection, generation: state.connectionGeneration })],
-  })])
-}
-
 /**
  * Follows settings saved in another tab. The add bar takes the Voice and Voice speed,
  * and a new Playback speed applies to the audio now.
  */
 const followStoredSettings =
-  (settings: { connection: Connection; maybeVoice: Option.Option<VoiceRef>; speed: number; rate: number; autoArchiveOnFinish: boolean }): Step =>
+  (settings: { connection: AppModel["connection"]; maybeVoice: Option.Option<VoiceRef>; speed: number; rate: number; autoArchiveOnFinish: boolean }): Step =>
   (model) =>
     combine(model, [
       followStoredConnection(settings.connection),
@@ -304,14 +256,11 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
       const answered = answerLibrary(model, request)
       if (!isCurrent(model, generation)) return runPlayer(answered, Player.settlePendingPlay(request, false))
       const wasUnauthorized = Option.exists(model.maybeLibraryFailure, (previous) => previous.status === 401)
-      const autoOpen = failure.status === 401 && !wasUnauthorized && !answered.isSettingsOpen
-      const withFailure: AppModel = {
-        ...answered,
-        maybeLibraryFailure: Option.some(failure),
-        isSettingsOpen: failure.status === 401 && !wasUnauthorized ? true : answered.isSettingsOpen,
-        settingsOpens: autoOpen ? answered.settingsOpens + 1 : answered.settingsOpens,
-      }
-      return runPlayer(withFailure, Player.settlePendingPlay(request, false))
+      const withFailure = { ...answered, maybeLibraryFailure: Option.some(failure) }
+      return combine(withFailure, [
+        (state) => failure.status === 401 && !wasUnauthorized ? openSettings(state) : { model: state },
+        (state) => runPlayer(state, Player.settlePendingPlay(request, false)),
+      ])
     },
     SucceededFetchVoices: ({ generation, voices }) =>
       isCurrent(model, generation) ? { model: { ...model, voices } } : { model },
@@ -395,17 +344,8 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
     RequestedPauseMainPlayback: () => runPlayer(model, Player.askPause),
     RequestedPlayFromReader: ({ positionMs }) => runPlayer(model, Player.playFrom(positionMs)),
 
-    RequestedOpenSettings: () => ({
-      model: {
-        ...model,
-        isSettingsOpen: true,
-        settingsOpens: model.isSettingsOpen ? model.settingsOpens : model.settingsOpens + 1,
-      },
-    }),
-    RequestedCloseSettings: () => ({ model: { ...model, isSettingsOpen: false } }),
     ClosedShortcuts: () => ({ model: { ...model, isShortcutsOpen: false } }),
     ToggledShortcuts: () => ({ model: { ...model, isShortcutsOpen: !model.isShortcutsOpen } }),
-    SavedSettings: ({ connection }) => saveSettings(connection)(model),
     ChangedStoredSettings: (settings) => followStoredSettings(settings)(model),
 
     ClickedPlayPause: () => runPlayer(model, Player.toggle),

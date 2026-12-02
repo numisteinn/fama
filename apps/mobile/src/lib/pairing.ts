@@ -1,19 +1,37 @@
-// QR pairing (D7). The setup QR code holds `fama://connect?server=<url>&token=<token>`. The router never sees that
-// link: `redirectSystemPath` hands it to the slot below, so the token stays out of navigation state and history.
-// `PairingHandler` takes it once, checks `GET /api/me`, and saves the connection only on success.
+// Pairing and sign-in links go to a private slot, so secrets stay out of navigation state and history.
 import { isConnectLink, parseConnectLink, parseServerUrl, type ConnectLinkResult } from "@fama/contracts"
 
-let pending: ConnectLinkResult | null = null
+export type PairingOffer = ConnectLinkResult |
+  { readonly _tag: "EmailLogin"; readonly loginToken: string; readonly serverUrl: string | null }
+
+const AUTH = /^(?:fama:\/\/\/?auth|\/?auth)\/?(?:\?([^#]*))?(?:#.*)?$/i
+
+function parseEmailLink(query: string): PairingOffer {
+  try {
+    const loginToken = decodeURIComponent(/(?:^|&)token=([^&]*)/.exec(query)?.[1] ?? "")
+    if (!/^[A-Za-z0-9_-]{43}$/.test(loginToken)) {
+      return { _tag: "Invalid", reason: "This sign-in link is invalid." }
+    }
+    const server = /(?:^|&)server=([^&]*)/.exec(query)?.[1]
+    if (server === undefined) return { _tag: "EmailLogin", loginToken, serverUrl: null }
+    const parsed = parseServerUrl(decodeURIComponent(server))
+    return parsed._tag === "Invalid" ? parsed : { _tag: "EmailLogin", loginToken, serverUrl: parsed.serverUrl }
+  } catch {
+    return { _tag: "Invalid", reason: "This sign-in link is invalid." }
+  }
+}
+
+let pending: PairingOffer | null = null
 const listeners = new Set<() => void>()
 
 /** Puts a parsed link in the slot. A newer link replaces one not yet taken. */
-export function offerPairing(result: ConnectLinkResult): void {
+export function offerPairing(result: PairingOffer): void {
   pending = result
   for (const listener of listeners) listener()
 }
 
 /** Takes the link from the slot, at most once. */
-export function takePairing(): ConnectLinkResult | null {
+export function takePairing(): PairingOffer | null {
   const result = pending
   pending = null
   return result
@@ -27,12 +45,14 @@ export function onPairing(listener: () => void): () => void {
 }
 
 /**
- * The `redirectSystemPath` of `+native-intent`. A connect link goes to the slot: at launch the app opens at `/`,
+ * The `redirectSystemPath` of `+native-intent`. A connect or sign-in link goes to the slot: at launch the app opens at `/`,
  * while running it stays where it is. Every other link passes through unchanged.
  */
 export function routeSystemPath(path: string, initial: boolean): string | null {
-  if (!isConnectLink(path)) return path
-  offerPairing(parseConnectLink(path))
+  const auth = AUTH.exec(path.trim())
+  if (auth !== null) offerPairing(parseEmailLink(auth[1] ?? ""))
+  else if (isConnectLink(path)) offerPairing(parseConnectLink(path))
+  else return path
   return initial ? "/" : null
 }
 

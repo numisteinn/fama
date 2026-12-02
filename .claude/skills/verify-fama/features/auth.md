@@ -11,7 +11,7 @@ A User can use a Login link or Sign in with Apple on a configured server. Each s
 
 ## How to get to it (user POV)
 
-M2 exposes the sign-in API. The web and iPhone sign-in screens arrive in M3. Use the local HTTP API for this check.
+Use the local HTTP API for this check. See [Managed sign-in on the web and iPhone](auth-clients.md) to test the app flows.
 
 ## Driving it with preview tools and agent-device
 

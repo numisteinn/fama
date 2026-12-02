@@ -5,6 +5,7 @@ import { Story } from "@effect/ui/testing"
 import { Effect, Layer, Option, Redacted } from "effect"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { AppComponent } from "~/App"
+import { FetchAuthConfig } from "~/authCommands"
 import { FetchQueue } from "~/queueCommands"
 import { apiToken } from "~/core/api"
 import {
@@ -109,7 +110,8 @@ describe("library", () => {
       given(baseModel()),
       message(Message.FailedFetchEpisodes({ generation: 0, request: 1, failure: unauthorized })),
       model((next) => expect(next.isSettingsOpen).toBe(true)),
-      Command.expectNone(),
+      Command.expectExact(FetchAuthConfig),
+      Command.resolve(FetchAuthConfig, Message.GotAuthConfig({ origin: "", openId: 1, config: { email: false, apple: false } })),
     )
     const stillUnauthorized = { ...baseModel(), maybeLibraryFailure: Option.some(unauthorized) }
     story(
