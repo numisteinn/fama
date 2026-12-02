@@ -17,6 +17,11 @@ export type LoadOptions = {
   autoplay: boolean
 }
 
+type NextOptions = Pick<LoadOptions, "episodeId" | "title" | "artist" | "artworkUrl" | "position"> & {
+  afterEpisodeId: string
+  deadlineMs: number | null
+}
+
 export type NativeStatus = {
   episodeId: string | null
   /** Chapter index. */
@@ -33,6 +38,10 @@ export type NativeStatus = {
   rate: number
   /** Played past the last known chapter. */
   ended: boolean
+  /** The last chapter of a completed job reached its end with playback on. */
+  finished?: boolean
+  /** The previous Episode when Swift loaded this one from Up Next. */
+  handoffFrom?: { episodeId: string; duration: number } | null
   error: string | null
 }
 
@@ -41,6 +50,8 @@ export type SampleStatus = { url: string; playing: boolean; error?: string | nul
 
 declare class FamaPlayerModule extends NativeModule<{ onStatus: (status: NativeStatus) => void; onSampleStatus: (status: SampleStatus) => void }> {
   load(options: LoadOptions): Promise<void>
+  /** Older dev clients can still advance in the foreground. */
+  setNext?(info: NextOptions | null, tracks: Track[]): Promise<void>
   /** The episode as the library lists it now: its chapters, and whether the job still makes more. */
   updateTracks(tracks: Track[], expectsMore: boolean): Promise<void>
   play(): Promise<void>

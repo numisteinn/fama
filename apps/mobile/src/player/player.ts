@@ -1,4 +1,4 @@
-import type { Episode, EpisodeProgress } from "@fama/contracts"
+import { playStart, type Episode, type EpisodeProgress } from "@fama/contracts"
 import { useSyncExternalStore } from "react"
 import type { Api } from "../lib/api"
 import { isActive } from "../lib/format"
@@ -37,6 +37,15 @@ function tracksOf(episode: Episode, from: TrackSource): Track[] {
   }))
 }
 
+function infoOf(episode: Episode, from: TrackSource) {
+  return {
+    episodeId: episode.id,
+    title: episode.title,
+    artist: episode.author,
+    artworkUrl: episode.coverUrl ? from.mediaUrl(episode.coverUrl) : null,
+  }
+}
+
 /** Tells the core the resolved URLs of the loaded episode, so a download can hot-swap them in place. */
 function resolveLoaded(episodes: ReadonlyArray<Episode>, from: TrackSource) {
   const id = core.told?.episodeId ?? core.episodeId
@@ -72,10 +81,7 @@ function run(effect: PlayerEffect) {
       const { episode } = effect
       remember(episode.id)
       void FamaPlayer.load({
-        episodeId: episode.id,
-        title: episode.title,
-        artist: episode.author,
-        artworkUrl: episode.coverUrl ? source.mediaUrl(episode.coverUrl) : null,
+        ...infoOf(episode, source),
         tracks: tracksOf(episode, source),
         expectsMore: isActive(episode.job),
         position: effect.positionMs / 1000,
@@ -121,7 +127,46 @@ function dispatch(event: PlayerEvent) {
   }
 }
 
-FamaPlayer.addListener("onStatus", (status) => dispatch({ _tag: "Status", status }))
+/** Swift already loaded these tracks. Adopt them before passing the status to the core. */
+function acceptStatus(status: NativeStatus) {
+  const from = status.handoffFrom
+  if (from !== null && from !== undefined && core.told?.episodeId === from.episodeId) {
+    const episode = core.library.find((item) => item.id === status.episodeId)
+    if (episode !== undefined && source !== null) {
+      const urls = tracksOf(episode, source).map((track) => track.url)
+      core = {
+        ...core,
+        episodeId: episode.id,
+        resolved: { episodeId: episode.id, urls },
+        told: {
+          episodeId: episode.id,
+          urls: episode.chapters.map((chapter) => chapter.url),
+          resolvedUrls: urls,
+          durations: episode.chapters.map((chapter) => chapter.durationMs),
+          expectsMore: false,
+        },
+        followedAt: core.entries[episode.id]?.updatedAt ?? null,
+        tracker: {
+          episodeId: episode.id,
+          savedMs: Math.round(status.position * 1000),
+          playing: false,
+          ended: false,
+        },
+        awaitingPause: false,
+        landingMs: null,
+        shortOfMs: null,
+      }
+      remember(episode.id)
+      // Up Next owns the handoff. The old Episode is no longer loaded, so marking it sends no Pause.
+      dispatch({ _tag: "MarkProgress", episodeId: from.episodeId, positionMs: Math.round(from.duration * 1000) })
+    }
+  }
+  dispatch({ _tag: "Status", status })
+}
+
+FamaPlayer.addListener("onStatus", acceptStatus)
+
+let staged = ""
 
 export function subscribePlayer(listener: (kind: "status" | "seek", targetPositionSec?: number) => void): () => void {
   observerListeners.add(listener)
@@ -151,6 +196,29 @@ export function lastEpisodeId(): string | null {
 }
 
 export const player = {
+  stageNext(episode: Episode | null, from: TrackSource | null, afterEpisodeId: string | null, deadlineMs: number | null) {
+    const options = episode === null || from === null || afterEpisodeId === null ? null : {
+      ...infoOf(episode, from),
+      afterEpisodeId,
+      deadlineMs,
+      position: playStart(core.entries[episode.id]?.positionMs ?? 0, episode.chapters, episode.job).positionMs / 1000,
+    }
+    const tracks = episode === null || from === null ? [] : tracksOf(episode, from)
+    const key = JSON.stringify([options, tracks])
+    if (key === staged) return
+    staged = key
+    void FamaPlayer.setNext?.(options, tracks).catch(() => {
+      if (staged === key) staged = ""
+    })
+  },
+  /** Reconcile a native handoff even if the JS listener missed its event in the background. */
+  syncNativeStatus() {
+    const before = core.status
+    const loadedId = core.told?.episodeId
+    void FamaPlayer.getStatus().then((status) => {
+      if (core.status === before && core.told?.episodeId === loadedId) acceptStatus(status)
+    }).catch(() => undefined)
+  },
   /** The server of the account, for the device's progress. */
   connect(next: Api | null) {
     api = next

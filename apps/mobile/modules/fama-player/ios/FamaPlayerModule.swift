@@ -19,6 +19,16 @@ struct LoadRecord: Record {
   @Field var autoplay: Bool = false
 }
 
+struct NextRecord: Record {
+  @Field var afterEpisodeId: String = ""
+  @Field var episodeId: String = ""
+  @Field var title: String = ""
+  @Field var artist: String? = nil
+  @Field var artworkUrl: String? = nil
+  @Field var position: Double = 0
+  @Field var deadlineMs: Double? = nil
+}
+
 private func toTracks(_ records: [TrackRecord]) -> [Track] {
   records.compactMap { record in
     guard let url = URL(string: record.url) else { return nil }
@@ -59,6 +69,16 @@ public class FamaPlayerModule: Module {
 
     AsyncFunction("updateTracks") { (tracks: [TrackRecord], expectsMore: Bool) in
       self.player.updateTracks(toTracks(tracks), expectsMore: expectsMore)
+    }.runOnQueue(.main)
+
+    AsyncFunction("setNext") { (record: NextRecord?, tracks: [TrackRecord]) in
+      let info = record.map {
+        EpisodeInfo(id: $0.episodeId, title: $0.title, artist: $0.artist, artworkUrl: $0.artworkUrl.flatMap(URL.init(string:)))
+      }
+      self.player.setNext(
+        info: info, tracks: toTracks(tracks), after: record?.afterEpisodeId,
+        position: record?.position ?? 0, deadlineMs: record?.deadlineMs
+      )
     }.runOnQueue(.main)
 
     AsyncFunction("play") { self.player.play() }.runOnQueue(.main)

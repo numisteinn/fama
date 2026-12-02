@@ -25,6 +25,7 @@ export default function PlayerScreen() {
   const reading = panel === "reader"
   const showChapters = panel === "chapters"
   const showBookmarks = panel === "bookmarks"
+  const showQueue = panel === "queue"
   const [stageHeight, setStageHeight] = useState(0)
 
   if (!episode) {
@@ -58,6 +59,15 @@ export default function PlayerScreen() {
           router.dismiss()
           router.navigate({ pathname: "/library/narrate-again", params: { id: episode.id } })
         }} />
+        <Tap
+          style={[styles.iconButton, showQueue && styles.iconButtonOn]}
+          accessibilityRole="button"
+          accessibilityLabel={showQueue ? "Hide Up Next" : "Up Next"}
+          accessibilityState={{ selected: showQueue }}
+          onPress={() => setPanel(showQueue ? "art" : "queue")}
+        >
+          <Icon name="text.line.first.and.arrowtriangle.forward" size={22} color={showQueue ? colors.onAccent : colors.text} />
+        </Tap>
         <Tap
           style={[styles.iconButton, showChapters && styles.iconButtonOn]}
           accessibilityRole="button"

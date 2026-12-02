@@ -62,6 +62,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Sleep timer on the web](./sleep-timer-web.md) checks countdown presets, the fade, and the pause at a Chapter boundary.
 - [Stored Document](./stored-document.md): the worker extracts a source one time, the API stores the Document, and a retry narrates from the stored Document.
 - [Up Next](./up-next.md) checks the order, moves, removal and Episode deletion through the local API.
+- [Up Next on iPhone](./up-next-ios.md) checks queue edits, native playback handoff, the Sleep Timer and Auto-archive.
 - [Up Next on the web](./up-next-web.md) checks the drawer, queue sync, natural playback advance, and optional auto-archive.
 - [Voice previews](./voice-previews.md) checks the web Voice pickers, catalog registration, the Worker preview command and public audio.
 - [Voice Samples](./voice-samples.md): request, play, and compare Voice Sample clips from the first paragraph of a stored Document in web Review or via the API.

@@ -3,12 +3,13 @@ import { useRouter } from "expo-router"
 import { useMemo, useState } from "react"
 import { Alert, FlatList, Image, Keyboard, RefreshControl, StyleSheet, Text, View } from "react-native"
 import { EditEpisodeSheet } from "../../../components/EditEpisodeSheet"
-import { EpisodeRow } from "../../../components/EpisodeRow"
+import { EpisodeRow, episodeQueueActions } from "../../../components/EpisodeRow"
 import { LibraryControls, useLibraryMenu } from "../../../components/LibraryControls"
 import { Button, Icon } from "../../../components/ui"
 import { useDownloads } from "../../../lib/downloads"
 import { useLibrary } from "../../../lib/library"
 import { filterLibrary, type LibraryFilter, type LibraryItem, type LibrarySort } from "../../../lib/libraryFilter"
+import { useQueue } from "../../../lib/queue"
 import { useSettings } from "../../../lib/settings"
 import { player } from "../../../player/player"
 import { useProgressEntries } from "../../../player/progress"
@@ -31,6 +32,7 @@ export default function LibraryScreen() {
 function ConnectedLibrary() {
   const router = useRouter()
   const library = useLibrary()
+  const queue = useQueue()
   const downloads = useDownloads()
   const source = useTrackSource()
   const local = useProgressEntries()
@@ -53,7 +55,7 @@ function ConnectedLibrary() {
   const remove = (episode: Episode) => {
     player.forget(episode.id)
     downloads.remove(episode.id)
-    library.remove(episode.id).catch((error: Error) => Alert.alert("Could not delete", error.message))
+    void library.remove(episode.id).then(queue.refresh).catch((error: Error) => Alert.alert("Could not delete", error.message))
   }
 
   const retry = (episode: Episode) =>
@@ -63,6 +65,7 @@ function ConnectedLibrary() {
     Keyboard.dismiss()
     const archived = episode.archivedAt !== null
     const actions = [
+      ...episodeQueueActions(episode, queue.add),
       { label: archived ? "Unarchive" : "Archive", select: () => {
         void library.archiveEpisode(episode.id, !archived).catch((cause: unknown) =>
           Alert.alert(archived ? "Could not unarchive" : "Could not archive", cause instanceof Error ? cause.message : undefined),
@@ -93,7 +96,10 @@ function ConnectedLibrary() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         style={styles.list}
-        refreshControl={<RefreshControl refreshing={library.refreshing} onRefresh={() => void library.refresh()} tintColor={colors.textSecondary} />}
+        refreshControl={<RefreshControl refreshing={library.refreshing} onRefresh={() => {
+          void library.refresh()
+          void queue.refresh()
+        }} tintColor={colors.textSecondary} />}
         ItemSeparatorComponent={Separator}
         ListHeaderComponent={library.error && !loadFailed ? <ErrorBanner message={library.error} /> : undefined}
         ListEmptyComponent={

@@ -23,6 +23,9 @@ final class EpisodePlayer: NSObject {
   private let onWillPlay: (() -> Void)?
 
   private var episode: EpisodeInfo?
+  private var next: (info: EpisodeInfo, tracks: [Track], position: Double, deadlineMs: Double?)?
+  private var handoffFrom: [String: Any]?
+  private var finished = false
   var isLoaded: Bool { episode != nil }
   private var tracks: [Track] = []
   private var starts: [Double] = []
@@ -57,21 +60,36 @@ final class EpisodePlayer: NSObject {
   // MARK: Commands
 
   func load(_ info: EpisodeInfo, tracks newTracks: [Track], expectsMore more: Bool, position: Double, rate newRate: Float, autoplay: Bool) {
-    episode = info
-    expectsMore = more
+    if episode?.id != info.id {
+      next = nil
+      handoffFrom = nil
+    }
+    prepare(info, tracks: newTracks, expectsMore: more)
     rate = newRate
     player.defaultRate = newRate
-    setTracks(newTracks)
-    lastError = nil
-    seekTarget = nil
-    artwork = nil
-    loadArtwork(for: info)
     let target = locate(position)
     let landing = (starts[safe: target.index] ?? 0) + target.offset
     let gen = beginSeek(to: landing)
     rebuildQueue(from: target.index, offset: target.offset, seekGeneration: gen)
     if autoplay { play() } else { wantsPlay = false; playAsked = false; player.pause() }
     publish()
+  }
+
+  private func prepare(_ info: EpisodeInfo, tracks newTracks: [Track], expectsMore more: Bool) {
+    episode = info
+    expectsMore = more
+    setTracks(newTracks)
+    finished = false
+    lastError = nil
+    seekGeneration += 1
+    seekTarget = nil
+    artwork = nil
+    loadArtwork(for: info)
+  }
+
+  func setNext(info: EpisodeInfo?, tracks: [Track], after episodeId: String?, position: Double, deadlineMs: Double?) {
+    if let episodeId, episode?.id != episodeId { return }
+    next = info.flatMap { info in tracks.isEmpty ? nil : (info, tracks, position, deadlineMs) }
   }
 
   /// The episode as the library lists it now: its chapters, and whether the job still makes more.
@@ -97,8 +115,8 @@ final class EpisodePlayer: NSObject {
       if newTracks.count > oldCount {
         rebuildQueue(from: oldCount, offset: 0)
         if playPending { play() } else { player.pause() }
-      } else if playPending && jobEnded {
-        if playAsked { play() } else { wantsPlay = false }
+      } else if playPending && jobEnded && playAsked {
+        play()
       }
       publish()
       return
@@ -132,6 +150,7 @@ final class EpisodePlayer: NSObject {
 
   func play() {
     guard episode != nil else { return }
+    finished = false
     onWillPlay?()
     activateSession()
     wantsPlay = true
@@ -155,6 +174,7 @@ final class EpisodePlayer: NSObject {
 
   func seek(to position: Double) {
     guard !tracks.isEmpty else { return }
+    finished = false
     let target = locate(position)
     let landing = starts[target.index] + target.offset
     let gen = beginSeek(to: landing)
@@ -200,6 +220,9 @@ final class EpisodePlayer: NSObject {
     player.removeAllItems()
     itemIndex = [:]
     episode = nil
+    next = nil
+    handoffFrom = nil
+    finished = false
     tracks = []
     starts = []
     artwork = nil
@@ -288,7 +311,8 @@ final class EpisodePlayer: NSObject {
   private func observeTime() {
     if let timeObserver { player.removeTimeObserver(timeObserver) }
     timeObserver = player.addPeriodicTimeObserver(forInterval: cmTime(statusInterval), queue: .main) { [weak self] _ in
-      self?.emitStatus()
+      guard let self else { return }
+      if self.isAtEnd { self.publish() } else { self.emitStatus() }
     }
   }
 
@@ -302,17 +326,30 @@ final class EpisodePlayer: NSObject {
         DispatchQueue.main.async {
           guard let self else { return }
           self.watchItemStatus(player.currentItem)
-          self.endIfOver()
           self.publish()
         }
       },
     ]
   }
 
-  /// The queue ran out and the job makes no more chapters: that was the end of the episode, so no Play is on.
-  /// A seek back from the end then rests there, and does not play by itself.
+  /// Finish the episode before publishing any status from the empty queue.
   private func endIfOver() {
-    if wantsPlay && isAtEnd && !expectsMore { wantsPlay = false }
+    guard wantsPlay, isAtEnd, !expectsMore, !playAsked, let episode else { return }
+    wantsPlay = false
+    guard lastError == nil else { return }
+    finished = true
+    guard let next, next.info.id != episode.id else { return }
+    self.next = nil
+    if let deadlineMs = next.deadlineMs, Date().timeIntervalSince1970 * 1000 >= deadlineMs { return }
+
+    handoffFrom = ["episodeId": episode.id, "duration": totalDuration]
+    prepare(next.info, tracks: next.tracks, expectsMore: false)
+    let target = locate(next.position)
+    rebuildQueue(from: target.index, offset: target.offset)
+    wantsPlay = true
+    // The session and rate still belong to this playback. Do not deactivate or reactivate the session.
+    player.play()
+    watchItemStatus(player.currentItem)
   }
 
   private func watchItemStatus(_ item: AVPlayerItem?) {
@@ -384,6 +421,8 @@ final class EpisodePlayer: NSObject {
       "buffering": wantsPlay && !isAtEnd && player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
       "rate": Double(rate),
       "ended": isAtEnd,
+      "finished": finished,
+      "handoffFrom": handoffFrom as Any,
       "error": lastError as Any,
     ]
   }
@@ -394,6 +433,7 @@ final class EpisodePlayer: NSObject {
 
   /// Sends status to JS and refreshes Now Playing.
   private func publish() {
+    endIfOver()
     updateNowPlaying()
     emitStatus()
   }

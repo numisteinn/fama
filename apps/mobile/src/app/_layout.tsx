@@ -7,6 +7,7 @@ import { BookmarksProvider } from "../lib/bookmarks"
 import { DownloadsProvider } from "../lib/downloads"
 import { LibraryProvider } from "../lib/library"
 import { PairingHandler } from "../lib/PairingHandler"
+import { QueueProvider } from "../lib/queue"
 import { SettingsProvider, useSettings } from "../lib/settings"
 import { PlayerSync } from "../player/PlayerSync"
 import { colors, fonts } from "../theme"
@@ -22,12 +23,14 @@ export default function RootLayout() {
       <SettingsProvider>
         <LibraryProvider>
           <DownloadsProvider>
-            <StatusBar style="light" />
-            <PlayerSync />
-            <PairingHandler />
-            <BookmarksProvider>
-              <Screens />
-            </BookmarksProvider>
+            <QueueProvider>
+              <BookmarksProvider>
+                <StatusBar style="light" />
+                <PlayerSync />
+                <PairingHandler />
+                <Screens />
+              </BookmarksProvider>
+            </QueueProvider>
           </DownloadsProvider>
         </LibraryProvider>
       </SettingsProvider>

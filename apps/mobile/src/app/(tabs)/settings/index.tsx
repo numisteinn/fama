@@ -7,6 +7,7 @@ import { Button, Icon, Tap } from "../../../components/ui"
 import { ApiError } from "../../../lib/api"
 import { STORAGE_CAPS } from "../../../lib/autoDownload"
 import { useDownloads } from "../../../lib/downloads"
+import { useQueue } from "../../../lib/queue"
 import { useSettings } from "../../../lib/settings"
 import { colors, fonts, radius, space } from "../../../theme"
 
@@ -121,8 +122,22 @@ export default function SettingsScreen() {
         </Tap>
       </View>
 
+      <PlaybackSettings />
       <OfflineDownloads />
     </ScrollView>
+  )
+}
+
+function PlaybackSettings() {
+  const { autoArchiveOnFinish, setAutoArchiveOnFinish } = useQueue()
+  return (
+    <View style={styles.group}>
+      <View style={styles.row}>
+        <Text style={styles.settingLabel}>Auto-archive finished episodes</Text>
+        <Switch style={styles.switch} accessibilityLabel="Auto-archive finished episodes"
+          value={autoArchiveOnFinish} onValueChange={setAutoArchiveOnFinish} trackColor={{ true: colors.accent }} />
+      </View>
+    </View>
   )
 }
 

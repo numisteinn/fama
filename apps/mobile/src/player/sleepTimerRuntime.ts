@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
+import type { NativeStatus } from "./native"
 import { getPlayerState, player, subscribePlayer } from "./player"
 import {
   accessibilityLabel,
@@ -9,6 +10,7 @@ import {
 
 // Module-level driver: stays alive when the PlayerScreen modal unmounts (MiniPlayer / background).
 let countdownInterval: ReturnType<typeof setInterval> | null = null
+let stoppedAt: NativeStatus | null = null
 
 function syncInterval(mode: SleepTimerMode) {
   if (mode._tag === "Countdown") {
@@ -25,11 +27,19 @@ function syncInterval(mode: SleepTimerMode) {
 
 export const sleepTimer = createSleepTimerController(
   {
-    pause: () => player.pause(),
+    pause: () => {
+      stoppedAt = getPlayerState().status
+      player.pause()
+    },
     seek: (position) => player.seek(position, false, true),
   },
   syncInterval,
 )
+
+/** The timer may disarm before another status listener sees the boundary. */
+export function sleepTimerStopped(status: NativeStatus): boolean {
+  return stoppedAt === status
+}
 
 subscribePlayer((kind, targetPositionSec) => {
   const { status, episode } = getPlayerState()

@@ -11,10 +11,11 @@ import { colors, fonts, radius, space, SPEEDS } from "../theme"
 import { Artwork } from "./Artwork"
 import { BookmarksPanel, SaveBookmarkButton } from "./BookmarksPanel"
 import { Icon, Tap } from "./ui"
+import { UpNextPanel } from "./UpNextPanel"
 
 export { useSleepTimer } from "../player/sleepTimerRuntime"
 
-export type PlayerPanel = "art" | "reader" | "chapters" | "bookmarks"
+export type PlayerPanel = "art" | "reader" | "chapters" | "bookmarks" | "queue"
 
 export function PlayerStage({ episode, status, panel, art, renderReader }: {
   episode: Episode
@@ -24,6 +25,7 @@ export function PlayerStage({ episode, status, panel, art, renderReader }: {
   renderReader: (() => ReactNode) | null
 }) {
   if (panel === "reader" && renderReader !== null) return renderReader()
+  if (panel === "queue") return <UpNextPanel />
   if (panel === "chapters") {
     return <Chapters episode={episode} current={status.index} onPick={(start) => player.seek(start)} />
   }

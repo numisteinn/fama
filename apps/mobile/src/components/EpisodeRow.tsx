@@ -1,6 +1,6 @@
-import type { Episode } from "@fama/contracts"
+import type { Episode, EpisodeId, QueuePlacement } from "@fama/contracts"
 import { useRef, useState } from "react"
-import { StyleSheet, Text, View } from "react-native"
+import { Alert, StyleSheet, Text, View } from "react-native"
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable"
 import { useDownloads } from "../lib/downloads"
 import { duration, isPlayable, jobLabel } from "../lib/format"
@@ -17,6 +17,19 @@ type Props = {
   onPlay: (episode: Episode) => void
   onRetry: (episode: Episode) => Promise<void>
   onDelete: (episode: Episode) => void
+}
+
+export function episodeQueueActions(episode: Episode, add: (id: EpisodeId, placement: QueuePlacement) => Promise<boolean>) {
+  if (episode.job._tag !== "Ready" || episode.chapters.length === 0) return []
+  const enqueue = (placement: QueuePlacement) => {
+    void add(episode.id, placement).then((saved) => {
+      if (!saved) Alert.alert("Could not update Up Next")
+    })
+  }
+  return [
+    { label: "Play next", select: () => enqueue("next") },
+    { label: "Add to queue", select: () => enqueue("last") },
+  ]
 }
 
 export function EpisodeRow({ item, onOptions, onReview, onPlay, onRetry, onDelete }: Props) {

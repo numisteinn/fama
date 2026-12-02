@@ -1,4 +1,5 @@
 import {
+  AddQueueItem,
   Bookmark,
   BookmarkList,
   ChangeVoice,
@@ -12,12 +13,16 @@ import {
   Me,
   PronunciationList,
   PronunciationRule,
+  Queue,
+  ReplaceQueue,
   SampleList,
   SamplesRequest,
   UpdateBookmark,
   UpdateEpisode,
   VoiceList,
   type Sample,
+  type EpisodeId,
+  type QueuePlacement,
   type SourceInput,
   UpsertPronunciation,
   type Voice,
@@ -120,6 +125,13 @@ export function createApi(connection: Connection) {
     deleteBookmark: async (id: string): Promise<void> => {
       await send(`/api/bookmarks/${encodeURIComponent(id)}`, { method: "DELETE" })
     },
+    getQueue: () => json(Queue, "/api/queue"),
+    replaceQueue: (episodeIds: readonly EpisodeId[]) =>
+      json(Queue, "/api/queue", { ...jsonBody(Schema.encodeSync(ReplaceQueue)({ episodeIds })), method: "PUT" }),
+    addQueueItem: (episodeId: EpisodeId, placement: QueuePlacement) =>
+      json(Queue, "/api/queue/items", jsonBody(Schema.encodeSync(AddQueueItem)({ episodeId, placement }))),
+    removeQueueItem: (episodeId: EpisodeId) =>
+      json(Queue, `/api/queue/items/${encodeURIComponent(episodeId)}`, { method: "DELETE" }),
     changeVoice: async (id: string, voice: VoiceRef, speed: number): Promise<void> => {
       await send(`/api/episodes/${encodeURIComponent(id)}/voice`, {
         ...jsonBody(Schema.encodeSync(ChangeVoice)({ voice, speed })),
