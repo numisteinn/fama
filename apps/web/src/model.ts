@@ -3,6 +3,7 @@ import { UiSchema } from "@effect/ui"
 import { Option, Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
 import { BatchFile, hasAttached } from "~/core/batch"
+import { EpisodeBookmarks } from "~/core/bookmarks"
 import { LibraryQuery } from "~/core/libraryFilter"
 import { QueueState } from "~/core/queueState"
 import { LibraryEdit } from "~/core/libraryOrganizeState"
@@ -103,6 +104,10 @@ export const AppModel = Schema.Struct({
   reviewVoiceRequests: Schema.Number,
   reviewStarts: Schema.Record(Schema.String, ReviewStartState),
   narrateAgainSubmits: Schema.Record(Schema.String, NarrateAgainSubmitState),
+
+  bookmarkEpisodes: Schema.Record(Schema.String, EpisodeBookmarks),
+  bookmarkFetches: Schema.Number,
+  bookmarkPanelEpisodeId: Schema.NullOr(EpisodeId),
 
   ...PlaybackState.fields,
   rate: Schema.Number,

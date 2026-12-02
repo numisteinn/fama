@@ -3,7 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Layer, Option } from "effect"
 import { audioCommandsLayer } from "~/core/audio"
 import { appCommandsLayer } from "~/command"
-import { queuedIds, settingsDialog, shortcutsDialog, upNextDialog } from "~/appDialogs"
+import { playbackDialogs, queuedIds, settingsDialog, upNextDialog } from "~/appDialogs"
 import { Flags } from "~/core/flags"
 import { hasText } from "~/core/timeline"
 import { languageName, sortedVoices } from "~/core/voices"
@@ -107,6 +107,7 @@ export const AppComponent = Html.component({
       onSome: (episodeId) => {
         if (Option.isNone(activeLoaded) || activeLoaded.value.episode.id !== episodeId) return null
         const { playback, episode } = activeLoaded.value
+        const bookmarks = model.bookmarkEpisodes[episodeId]
         return ReaderScreen(h, {
           key: episodeId,
           props: {
@@ -115,9 +116,12 @@ export const AppComponent = Html.component({
             chapter: playback.chapter,
             offsetMs: playback.offsetMs,
             isPlaying: playback.isPlaying,
+            bookmarks: bookmarks?.items ?? [],
+            isSavingHighlight: bookmarks?.capture === "saving",
           },
           onEmit: {
             PlayFrom: ({ positionMs }) => AppMessage.RequestedPlayFromReader({ positionMs }),
+            SaveHighlight: ({ input }) => AppMessage.RequestedSaveHighlight({ episodeId, input }),
             UpdatedAudioTime: ({ offsetMs, atMs }) => AppMessage.UpdatedAudioTime({ offsetMs, atMs }),
           },
         })
@@ -264,6 +268,9 @@ export const AppComponent = Html.component({
             queueCount: queueIds.length,
             isQueueOpen: model.queue.isOpen,
             origin: model.connection.origin,
+            isBookmarksOpen: model.bookmarkPanelEpisodeId === episode.id,
+            bookmarkCapture: model.bookmarkEpisodes[episode.id]?.capture ?? "idle",
+            bookmarkError: model.bookmarkEpisodes[episode.id]?.writeError ?? null,
           },
           h,
           (event) =>
@@ -273,6 +280,8 @@ export const AppComponent = Html.component({
               PickedSleep: ({ value, nowMs }) => AppMessage.PickedSleep({ value, nowMs }),
               ToggledReader: () => AppMessage.ClickedToggleReader(),
               OpenedQueue: () => AppMessage.OpenedQueue(),
+              ClickedBookmark: () => AppMessage.ClickedBookmark(),
+              ToggledBookmarks: () => AppMessage.ToggledBookmarks(),
               ClickedPlayPause: () => AppMessage.ClickedPlayPause(),
               ClickedSkip: ({ deltaMs }) => AppMessage.ClickedSkip({ deltaMs }),
               UpdatedScrub: ({ value }) => AppMessage.UpdatedScrub({ value }),
@@ -302,7 +311,7 @@ export const AppComponent = Html.component({
           visibleNonReview,
         ),
       playerBar,
-      shortcutsDialog(h, model),
+      ...playbackDialogs(h, model),
       upNextDialog(h, model, queueIds),
     )
   },

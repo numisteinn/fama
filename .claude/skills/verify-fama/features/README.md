@@ -36,6 +36,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Auto-download on iPhone](./auto-download-ios.md) checks foreground Wi-Fi downloads, storage use, and the cache cap.
 - [Bookmarks](./bookmarks.md) checks Bookmark creation, note edits, list order and deletion through the API.
 - [Bookmarks on iPhone](./bookmarks-ios.md) checks Player saves, Read-along highlights, notes, seek, deletion and Markdown sharing.
+- [Bookmarks on the web](./bookmarks-web.md) checks playback capture, Read-along highlights, synced notes, and Markdown export.
 - [Empty Library](./empty-library.md): see folded Pan when the Library has no Episodes.
 - [Organize the iPhone Library](./library-organize-ios.md): search and sort Episodes, filter by listening state, and change Episode details, Archive status, and progress.
 - [Organize the web Library](./library-organize-web.md) covers search, filters, sort, Archive, progress and metadata edits.

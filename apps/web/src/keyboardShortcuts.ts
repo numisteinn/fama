@@ -3,6 +3,7 @@ import { AppMessage } from "~/message"
 
 const INTERACTIVE =
   "input, textarea, select, [contenteditable], button, a, [role=button], [role=slider], [role^=menuitem], [role=menu]"
+const EDITABLE = "input, textarea, select, [contenteditable], [role=textbox]"
 
 const isBracketKey = (key: string) => key === "[" || key === "]"
 
@@ -13,10 +14,10 @@ const hasBlockedModifier = (event: KeyboardEvent): boolean => {
   return event.ctrlKey || event.altKey
 }
 
-const takesShortcut = (event: Event): event is KeyboardEvent => {
+const takesShortcut = (event: Event, blockedTargets = INTERACTIVE): event is KeyboardEvent => {
   if (!(event instanceof KeyboardEvent)) return false
   if (event.defaultPrevented || event.isComposing || hasBlockedModifier(event)) return false
-  return !(event.target instanceof Element && event.target.closest(INTERACTIVE))
+  return !(event.target instanceof Element && event.target.closest(blockedTargets) !== null)
 }
 
 const playbackMessage = (key: string): Option.Option<AppMessage> => {
@@ -37,6 +38,11 @@ const playbackMessage = (key: string): Option.Option<AppMessage> => {
 }
 
 export const playerKeyMessage = (event: Event): Option.Option<AppMessage> => {
+  if (event instanceof KeyboardEvent && event.key.toLowerCase() === "b") {
+    if (!takesShortcut(event, EDITABLE) || event.repeat) return Option.none()
+    event.preventDefault()
+    return Option.some(AppMessage.ClickedBookmark())
+  }
   if (!takesShortcut(event)) return Option.none()
   const message = playbackMessage(event.key)
   if (Option.isSome(message)) event.preventDefault()

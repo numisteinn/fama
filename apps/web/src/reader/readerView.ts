@@ -1,12 +1,14 @@
-import { type Chapter, type Episode, type Segment, segmentIndexAt } from "@fama/contracts"
+import { type Bookmark, type Chapter, type CreateBookmark, type Episode, type Segment, segmentIndexAt } from "@fama/contracts"
 import type { Component } from "@effect/ui"
 import { Button } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { bookmarkHighlightIndex } from "~/core/bookmarks"
 import { type TimingQuery, publicMediaPath } from "~/core/queries"
 import { type ReaderFont, type ReaderPrefs, type ReaderSize, type ReaderTheme, readerTypography } from "~/reader/readerPrefs"
 import { type MatchRange, type SegmentMatch, nextMatchIndex, prevMatchIndex, searchMarkId, searchMatches } from "~/reader/readerSearch"
+import { bookmark } from "~/ui/bookmarkIcons"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
 
@@ -107,6 +109,7 @@ type ReaderPresentation = {
   activeSearchId: string | null
   isSettingsOpen: boolean
   prefs: ReaderPrefs
+  selection: CreateBookmark | null
 }
 
 type ReaderActions<M> = {
@@ -119,6 +122,8 @@ type ReaderActions<M> = {
   pickedSearchMatch: (id: string) => M
   toggledSettings: () => M
   changedPrefs: (changes: Partial<ReaderPrefs>) => M
+  keepHighlightSelection: () => M
+  saveHighlight: () => M
 }
 
 // The same loaded Chapter is rendered again as the audio mark moves.
@@ -249,7 +254,8 @@ const searchIcon = <M>(h: Html.H<M>) => h.el("svg").attrs({
 )
 
 const readerToolbar = <M>(
-  h: Html.H<M>, model: ReaderPresentation, ids: ReadonlyArray<string>, activeIndex: number, actions: ReaderActions<M>,
+  h: Html.H<M>, model: ReaderPresentation, search: { ids: ReadonlyArray<string>; activeIndex: number },
+  isSavingHighlight: boolean, actions: ReaderActions<M>,
 ) =>
   h.div.id(READER_TOOLBAR_ID).class("sticky top-0 z-20 flex min-w-0 items-center gap-1 border-b border-border bg-background py-1.5")
     .children(
@@ -261,7 +267,14 @@ const readerToolbar = <M>(
         .class(buttonClass({ size: "icon" }, "aria-expanded:bg-accent aria-expanded:text-foreground"))
         .on("click", actions.toggledSearch())
         .children(searchIcon(h)),
-      model.isSearchOpen && searchField(h, model.searchQuery, ids, activeIndex, actions),
+      model.isSearchOpen && searchField(h, model.searchQuery, search.ids, search.activeIndex, actions),
+      model.selection !== null && h.button
+        .attrs({ type: "button", "aria-label": "Save highlight", title: "Save highlight" })
+        .class(buttonClass({ size: model.isSearchOpen ? "icon" : "sm", variant: "outline" }, "shrink-0"))
+        .disabled(isSavingHighlight)
+        .on("pointerdown", actions.keepHighlightSelection(), { preventDefault: true })
+        .on("click", actions.saveHighlight())
+        .children(model.isSearchOpen ? bookmark(h) : "Save highlight"),
       h.button.attrs({
         type: "button", "aria-label": "Reading settings", title: "Reading settings",
         "aria-expanded": String(model.isSettingsOpen), "aria-controls": "reader-settings",
@@ -274,7 +287,7 @@ const readerToolbar = <M>(
 
 export const readerView = <M>(
   h: Html.H<M>,
-  props: ReaderPosition,
+  props: ReaderPosition & { bookmarks?: ReadonlyArray<Bookmark>; isSavingHighlight?: boolean },
   timings: Timings,
   model: ReaderPresentation,
   actions: ReaderActions<M>,
@@ -288,17 +301,23 @@ export const readerView = <M>(
   const activeId = ids[activeIndex]
   const rangesBySegment = new Map(matches.map((match) => [segmentId(match), match.ranges]))
   const typography = readerTypography(model.prefs)
+  const highlightsForChapter = bookmarkHighlightIndex(props.bookmarks ?? [])
 
-  const segmentSpans = (paragraph: Paragraph, chapterIndex: number) =>
+  const segmentSpans = (paragraph: Paragraph, chapterIndex: number, isHighlighted: (offsetMs: number) => boolean) =>
     paragraph.segments.flatMap(({ index, segment }, position) => {
       const mark = { chapter: chapterIndex, segment: index }
       const id = segmentId(mark)
       const isCurrent = Option.exists(maybeMark, (current) => isSameMark(current, mark))
+      const isBookmarked = isHighlighted(segment.startMs)
       const element = h.span
         .id(id)
         .attrs({
           role: "button",
           tabindex: "0",
+          "data-segment-chapter": String(chapterIndex),
+          "data-segment-start": String(segment.startMs),
+          "data-segment-end": String(segment.endMs),
+          ...(isBookmarked ? { "data-bookmarked": "true" } : {}),
           ...(isCurrent ? { "aria-current": "true" } : {}),
         })
         .class(
@@ -307,6 +326,7 @@ export const readerView = <M>(
             isCurrent
               ? "bg-[light-dark(rgb(147_88_65/0.14),rgb(234_187_159/0.16))] text-foreground"
               : "hover:bg-accent",
+            isBookmarked && "underline decoration-2 decoration-[light-dark(rgb(147_88_65/0.42),rgb(234_187_159/0.52))] underline-offset-4",
           ),
         )
         .on("click", actions.clickedSegment(mark))
@@ -329,8 +349,9 @@ export const readerView = <M>(
     const listRoles = rolesOf(episode, chapter, list)
     const headingClass = "mt-14 mb-5 text-[1.2em] font-semibold leading-snug text-foreground first:mt-0"
     const titleClass = "mb-1 text-[1.45em] font-semibold leading-tight text-foreground"
+    const isHighlighted = highlightsForChapter(chapter.index)
     const blocks = list.map((paragraph, index) => {
-      const spans = segmentSpans(paragraph, chapter.index)
+      const spans = segmentSpans(paragraph, chapter.index, isHighlighted)
       switch (listRoles[index]) {
         case "Title":
           return h.h1.class(titleClass).children(...spans)
@@ -357,7 +378,7 @@ export const readerView = <M>(
   }
 
   return h.div.children(
-    readerToolbar(h, model, ids, activeIndex, actions),
+    readerToolbar(h, model, { ids, activeIndex }, props.isSavingHighlight === true, actions),
     h.article
       .id("reader")
       .attr("lang", episode.language ?? "")

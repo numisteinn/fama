@@ -134,7 +134,8 @@ export const storageEventMessage = (key: string | null): Option.Option<AppMessag
   key === null || SETTING_KEYS.includes(key) ? Option.some(AppMessage.ChangedStoredSettings(storedSettings())) : Option.none()
 
 const keyboardSubscriptions = (model: AppModel, loaded: ReturnType<typeof current>) => {
-  if (typeof window === "undefined" || model.isSettingsOpen) return []
+  if (typeof window === "undefined" || model.isSettingsOpen ||
+    Option.exists(loaded, ({ episode }) => model.bookmarkPanelEpisodeId === episode.id)) return []
   const canPlay = !model.isShortcutsOpen && Option.isSome(loaded)
   const canRead = canPlay && hasText(loaded.value.episode)
   const canSearch = model.screen._tag === "Library" && Option.isNone(model.maybeReaderEpisodeId) && !model.isShortcutsOpen
@@ -146,6 +147,25 @@ const keyboardSubscriptions = (model: AppModel, loaded: ReturnType<typeof curren
     ),
     canPlay && Subscription.make("app/playerKeys", fromDomEvent(window, "keydown", playerKeyMessage)),
   ] as const
+}
+
+const bookmarkSubscription = (model: AppModel, loaded: ReturnType<typeof current>) => {
+  if (Option.isNone(loaded)) return false
+  const { id } = loaded.value.episode
+  const isPanelOpen = model.bookmarkPanelEpisodeId === id
+  const isReaderOpen = Option.contains(model.maybeReaderEpisodeId, id)
+  return (isPanelOpen || isReaderOpen) && Subscription.make(
+    "app/bookmarks",
+    [id, model.connectionGeneration] as const,
+    ([episodeId]) => {
+      const message = AppMessage.RequestedBookmarks({ episodeId })
+      const visible = typeof document === "undefined"
+        ? Stream.empty
+        : fromDomEvent(document, "visibilitychange", () =>
+          document.visibilityState === "visible" ? Option.some(message) : Option.none())
+      return Stream.merge(Stream.make(message), visible)
+    },
+  )
 }
 
 export const appSubscriptions = ({
@@ -290,6 +310,7 @@ export const appSubscriptions = ({
       ),
 
     ...keyboardSubscriptions(model, loaded),
+    bookmarkSubscription(model, loaded),
 
     /** Lock screen and OS media keys: title and artwork. */
     Subscription.make("app/mediaMetadata", mediaMetaDeps, ([title, chapterTitle, author, artworkUrl]) =>

@@ -1,4 +1,4 @@
-import { Episode, segmentIndexAt } from "@fama/contracts"
+import { Bookmark, CreateBookmark, Episode, segmentIndexAt } from "@fama/contracts"
 import { Command, Component, Subscription, UiSchema } from "@effect/ui"
 import { Html, HtmlCommand } from "@effect/ui/html"
 import { Effect, Option, Queue, Redacted, Schema, Stream } from "effect"
@@ -6,6 +6,7 @@ import { AudioPlayer } from "~/core/audio"
 import { TimingQuery, publicMediaPath } from "~/core/queries"
 import { chapterStartMs } from "~/core/timeline"
 import { ReaderFont, ReaderPrefs, ReaderSize, ReaderTheme, loadReaderPrefs, saveReaderPrefs } from "~/reader/readerPrefs"
+import { readHighlightSelection } from "~/reader/readerSelection"
 import {
   Mark, READER_TOOLBAR_ID, ReaderSearchInput, ReaderSearchToggle, currentMarkOf, firstSearchMarkId, isSameMark,
   readerView, segmentId, segmentStartsKey, segmentsForChapter, timingUrlsOf,
@@ -32,6 +33,8 @@ export const ReaderScreenProps = Schema.Struct({
   chapter: Schema.Number,
   offsetMs: Schema.Number,
   isPlaying: Schema.Boolean,
+  bookmarks: Schema.optionalKey(Schema.Array(Bookmark)),
+  isSavingHighlight: Schema.optionalKey(Schema.Boolean),
 })
 export type ReaderScreenProps = typeof ReaderScreenProps.Type
 
@@ -43,6 +46,7 @@ export const ReaderScreenModel = Schema.Struct({
   activeSearchId: Schema.NullOr(Schema.String),
   isSettingsOpen: Schema.Boolean,
   prefs: ReaderPrefs,
+  selection: Schema.NullOr(CreateBookmark),
 })
 export type ReaderScreenModel = typeof ReaderScreenModel.Type
 
@@ -58,6 +62,9 @@ export const ReaderScreenMessage = UiSchema.TaggedEnum({
   ClearedSearch: {},
   PickedSearchMatch: { id: Schema.String, query: Schema.String },
   ToggledSettings: {},
+  ChangedHighlightSelection: { selection: Schema.NullOr(CreateBookmark) },
+  KeptHighlightSelection: {},
+  ClickedSaveHighlight: {},
   ChangedReaderPrefs: {
     changes: Schema.Struct({
       size: Schema.optional(ReaderSize),
@@ -70,6 +77,7 @@ export type ReaderScreenMessage = typeof ReaderScreenMessage.Type
 
 export const ReaderScreenEvents = UiSchema.TaggedEnum({
   PlayFrom: { positionMs: Schema.Number },
+  SaveHighlight: { input: CreateBookmark },
   UpdatedAudioTime: { offsetMs: Schema.Number, atMs: Schema.Number },
 })
 export type ReaderScreenEvents = typeof ReaderScreenEvents.Type
@@ -144,6 +152,7 @@ export const ReaderScreenNoDeps = Html.component({
     activeSearchId: null,
     isSettingsOpen: false,
     prefs: loadReaderPrefs(),
+    selection: null,
   }),
   update: {
     ClickedSegment: ($, { chapter, segment }) =>
@@ -197,6 +206,12 @@ export const ReaderScreenNoDeps = Html.component({
       : $.evolve({ activeSearchId: id, isFollowing: false, maybeShownMark: Option.none() })
         .run(ScrollToMark.make({ id, isInstant: true })),
     ToggledSettings: ($) => $.evolve({ isSettingsOpen: !$.model.isSettingsOpen }),
+    ChangedHighlightSelection: ($, { selection }) => $.evolve({ selection }),
+    KeptHighlightSelection: ($) => $.model,
+    ClickedSaveHighlight: ($) =>
+      $.model.selection === null || $.props.isSavingHighlight === true
+        ? $.model
+        : $.emit(ReaderScreenEvents.SaveHighlight({ input: $.model.selection })),
     ChangedReaderPrefs: ($, { changes }) => {
       const current = $.model.prefs
       const prefs = {
@@ -219,6 +234,14 @@ export const ReaderScreenNoDeps = Html.component({
       : undefined
 
     return [
+      typeof document !== "undefined" && Subscription.make(
+        "highlight-selection",
+        Stream.fromEventListener(document, "selectionchange").pipe(
+          Stream.map(() => ReaderScreenMessage.ChangedHighlightSelection({
+            selection: readHighlightSelection(document.getSelection()),
+          })),
+        ),
+      ),
       firstSearchId !== undefined &&
         Subscription.make("first-search-match", [firstSearchId, model.searchQuery], ([id, query]) =>
           Stream.make(ReaderScreenMessage.PickedSearchMatch({ id, query })),
@@ -337,6 +360,8 @@ export const ReaderScreenNoDeps = Html.component({
       clearedSearch: ReaderScreenMessage.ClearedSearch,
       pickedSearchMatch: (id) => ReaderScreenMessage.PickedSearchMatch({ id, query: model.searchQuery }),
       toggledSettings: ReaderScreenMessage.ToggledSettings,
+      keepHighlightSelection: ReaderScreenMessage.KeptHighlightSelection,
+      saveHighlight: ReaderScreenMessage.ClickedSaveHighlight,
       changedPrefs: (changes) => ReaderScreenMessage.ChangedReaderPrefs({ changes }),
     }),
 })

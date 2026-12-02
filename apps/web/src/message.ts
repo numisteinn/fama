@@ -1,4 +1,7 @@
-import { ChangeVoice, Document, Episode, EpisodeId, EpisodeProgress, PronunciationRule, Voice, VoiceRef } from "@fama/contracts"
+import {
+  Bookmark, BookmarkId, ChangeVoice, CreateBookmark, Document, Episode, EpisodeId, EpisodeProgress,
+  PronunciationRule, Voice, VoiceRef,
+} from "@fama/contracts"
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 import { ApiFailure, Connection } from "~/core/api"
@@ -8,7 +11,27 @@ import { LibraryAction, LibraryWrite } from "~/core/libraryOrganizeState"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
 import { PlayerShortcut } from "~/playback/model"
 
+const bookmarkResponse = { generation: Schema.Number, episodeId: EpisodeId }
+const bookmarkEdit = { episodeId: EpisodeId, id: BookmarkId }
+
 export const AppMessage = UiSchema.TaggedEnum({
+  // Bookmarks
+  RequestedBookmarks: { episodeId: EpisodeId },
+  SucceededFetchBookmarks: { ...bookmarkResponse, request: Schema.Number, items: Schema.Array(Bookmark) },
+  FailedFetchBookmarks: { ...bookmarkResponse, request: Schema.Number, failure: ApiFailure },
+  ClickedBookmark: {},
+  ToggledBookmarks: {},
+  ClosedBookmarks: {},
+  RequestedSaveHighlight: { episodeId: EpisodeId, input: CreateBookmark },
+  ChangedBookmarkNote: { ...bookmarkEdit, draft: Schema.String },
+  SubmittedBookmarkNote: bookmarkEdit,
+  ClickedDeleteBookmark: bookmarkEdit,
+  ClickedJumpToBookmark: bookmarkEdit,
+  ClickedExportBookmarks: { episodeId: EpisodeId },
+  SucceededSaveBookmark: { ...bookmarkResponse, bookmark: Bookmark, isCapture: Schema.Boolean },
+  SucceededDeleteBookmark: { ...bookmarkResponse, id: BookmarkId },
+  FailedWriteBookmark: { ...bookmarkResponse, id: Schema.NullOr(BookmarkId), failure: ApiFailure },
+
   // Library
   SucceededFetchEpisodes: {
     generation: Schema.Number,

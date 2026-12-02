@@ -6,6 +6,7 @@ import { SCRUB_STEP_MS, chapterStartMs, scrubMaxMs, totalMs } from "~/core/timel
 import { formatClock, formatRate } from "~/lib/format"
 import { type SleepTimer, SLEEP_PRESET_MINUTES, sleepBadge, sleepChoiceValue, sleepLabel } from "~/playback/sleepTimer"
 import { Picker, type PickerOption } from "~/ui/Picker"
+import { bookmark, bookmarks } from "~/ui/bookmarkIcons"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
 import { UP_NEXT_DIALOG_ID, UP_NEXT_TRIGGER_ID } from "~/view/upNextDrawer"
@@ -36,6 +37,9 @@ export interface PlayerBarProps {
   readonly queueCount: number
   readonly isQueueOpen: boolean
   readonly origin: string
+  readonly isBookmarksOpen: boolean
+  readonly bookmarkCapture: "idle" | "saving" | "saved"
+  readonly bookmarkError: string | null
 }
 
 export const PlayerBarEvents = UiSchema.TaggedEnum({
@@ -44,6 +48,8 @@ export const PlayerBarEvents = UiSchema.TaggedEnum({
   PickedSleep: { value: Schema.String, nowMs: Schema.Number },
   ToggledReader: {},
   OpenedQueue: {},
+  ClickedBookmark: {},
+  ToggledBookmarks: {},
   ClickedPlayPause: {},
   ClickedSkip: { deltaMs: Schema.Number },
   UpdatedScrub: { value: Schema.String },
@@ -69,9 +75,11 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
     .class("fixed inset-x-0 bottom-0 z-30 border-t border-border pb-[env(safe-area-inset-bottom)]")
     .children(
       h.div.attr("aria-hidden", "true").class("absolute inset-0 -z-10 bg-background/90 backdrop-blur-xl"),
+      props.bookmarkError !== null && !props.isBookmarksOpen &&
+        h.p.attr("role", "alert").class("mx-auto max-w-5xl px-4 pt-2 text-sm text-destructive").children(props.bookmarkError),
       h.div
         .class(
-          "mx-auto grid max-w-5xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:gap-x-6",
+          "mx-auto grid max-w-5xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(7rem,1fr)_minmax(0,28rem)_auto] sm:gap-x-4",
         )
         .children(
           h.div.class("min-w-0").children(
@@ -115,6 +123,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
                     .on("click", emit(PlayerBarEvents.ToggledReader()))
                     .class(buttonClass({ size: "icon-sm" }, cx(props.isReaderOpen && "bg-accent text-foreground")))
                     .children(Icon.bookOpenText(h)),
+                ...bookmarkButtons(props, h, emit),
                 sleepPicker(props, h, emit),
                 UpNextButton(h, props.queueCount, props.isQueueOpen, emit(PlayerBarEvents.OpenedQueue())),
                 episode.chapters.length > 1 &&
@@ -165,6 +174,25 @@ export const UpNextButton = <M>(h: Html.H<M>, count: number, open: boolean, mess
       Icon.listMusic(h),
       count > 0 && h.span.class("rounded-full bg-accent px-1.5 text-xs text-foreground").children(String(count)),
     )
+
+const bookmarkButtons = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: PlayerBarEvents) => M) => [
+  h.button
+    .attrs({ type: "button", "aria-label": "Bookmark", title: "Bookmark (B)", "aria-keyshortcuts": "B" })
+    .class(buttonClass({ size: "icon-sm" }))
+    .disabled(props.bookmarkCapture === "saving")
+    .on("click", emit(PlayerBarEvents.ClickedBookmark()))
+    .children(props.bookmarkCapture === "saved" ? Icon.check(h) : bookmark(h)),
+  h.span.attr("role", "status").class("sr-only")
+    .children(props.bookmarkCapture === "saved" ? "Bookmark saved" : ""),
+  h.button
+    .attrs({
+      type: "button", "aria-label": "Bookmarks", title: "Bookmarks", "aria-haspopup": "dialog",
+      "aria-expanded": String(props.isBookmarksOpen),
+    })
+    .class(buttonClass({ size: "icon-sm" }))
+    .on("click", emit(PlayerBarEvents.ToggledBookmarks()))
+    .children(bookmarks(h)),
+]
 
 /** The menu of the sleep timer: `Off` and `+5 min` while they apply, the presets, and the chapter end. */
 export const sleepOptions = (sleep: SleepTimer): ReadonlyArray<PickerOption> => [

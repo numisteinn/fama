@@ -15,6 +15,7 @@ import { Command, Component, UiSchema } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
 import { Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
+import { CreateBookmark, DeleteBookmark, FetchBookmarks, UpdateBookmarkNote } from "~/bookmarkCommands"
 import {
   ApiFailure, Connection, deletePronunciation, episodePath, fetchPronunciations, putProgress, send, sendJson,
   upsertPronunciation,
@@ -432,6 +433,10 @@ export class ChangeReviewVoice extends Command.Service<ChangeReviewVoice>()("app
 
 export type AppCommandServices =
   | QueueCommandServices
+  | CreateBookmark
+  | DeleteBookmark
+  | FetchBookmarks
+  | UpdateBookmarkNote
   | FetchEpisodes
   | FetchVoices
   | RequestPronunciations
@@ -451,6 +456,10 @@ export type AppCommandServices =
 
 export const appCommandsLayer = Layer.mergeAll(
   ...queueCommandLayers,
+  CreateBookmark.layer,
+  DeleteBookmark.layer,
+  FetchBookmarks.layer,
+  UpdateBookmarkNote.layer,
   FetchEpisodes.layer,
   FetchVoices.layer,
   RequestPronunciations.layer,

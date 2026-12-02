@@ -20,13 +20,14 @@ const tailShortcuts = [
 const hasLibrarySearch = (): boolean =>
   typeof document !== "undefined" && document.getElementById("library-search") instanceof HTMLInputElement
 
-const visibleShortcuts = (): ReadonlyArray<readonly [string, string]> => [
+const visibleShortcuts = (canBookmark: boolean): ReadonlyArray<readonly [string, string]> => [
   ...baseShortcuts,
+  ...(canBookmark ? ([["Bookmark current moment", "B"]] as const) : []),
   ...(hasLibrarySearch() ? ([["Search Library", "/"]] as const) : []),
   ...tailShortcuts,
 ]
 
-export const ShortcutsDialog = <M>(h: Html.H<M>, open: boolean, close: M) =>
+export const ShortcutsDialog = <M>(h: Html.H<M>, open: boolean, close: M, canBookmark: boolean) =>
   Dialog(h, {
     props: { id: "keyboard-shortcuts", open },
     onEmit: {
@@ -54,7 +55,7 @@ export const ShortcutsDialog = <M>(h: Html.H<M>, open: boolean, close: M) =>
                 .children(Icon.x(h)),
             ),
             h.dl.class("divide-y divide-border text-sm").children(
-              ...visibleShortcuts().map(([label, key]) =>
+              ...visibleShortcuts(canBookmark).map(([label, key]) =>
                 h.div.class("flex items-center justify-between gap-3 py-1.5").children(
                   h.dt.children(label),
                   h.dd.children(

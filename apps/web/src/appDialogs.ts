@@ -1,10 +1,13 @@
 import type { Html } from "@effect/ui/html"
+import { Option } from "effect"
 import { PronunciationDialog } from "~/components/PronunciationDialog"
 import { SettingsDialog } from "~/components/SettingsDialog"
+import { emptyBookmarks } from "~/core/bookmarks"
 import { queuedIds } from "~/core/queueState"
 import { AppMessage } from "~/message"
-import { type AppModel, episodes } from "~/model"
+import { type AppModel, current, episodes } from "~/model"
 import { filterPronunciations } from "~/pronunciationUpdate"
+import { BookmarksPanel } from "~/view/bookmarksPanel"
 import { UpNextDrawer } from "~/view/upNextDrawer"
 import { ShortcutsDialog } from "~/view/shortcutsDialog"
 
@@ -49,9 +52,6 @@ export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
   })
 }
 
-export const shortcutsDialog = (h: Html.H<AppMessage>, model: AppModel) =>
-  ShortcutsDialog(h, model.isShortcutsOpen, AppMessage.ClosedShortcuts())
-
 export { queuedIds }
 
 export const upNextDialog = (h: Html.H<AppMessage>, model: AppModel, ids: ReturnType<typeof queuedIds>) =>
@@ -68,3 +68,26 @@ export const upNextDialog = (h: Html.H<AppMessage>, model: AppModel, ids: Return
     change: (operation) => AppMessage.ChangedQueue({ operation }),
     play: (episodeId) => AppMessage.PlayedFromQueue({ episodeId }),
   })
+
+export const playbackDialogs = (h: Html.H<AppMessage>, model: AppModel) => {
+  const loaded = current(model)
+  return [
+    ShortcutsDialog(h, model.isShortcutsOpen, AppMessage.ClosedShortcuts(), Option.isSome(loaded)),
+    Option.isSome(loaded) && (() => {
+      const { episode } = loaded.value
+      const episodeId = episode.id
+      return BookmarksPanel(
+        h, episode, model.bookmarkPanelEpisodeId === episodeId, model.bookmarkEpisodes[episodeId] ?? emptyBookmarks,
+        {
+          close: AppMessage.ClosedBookmarks(),
+          refresh: AppMessage.RequestedBookmarks({ episodeId }),
+          export: AppMessage.ClickedExportBookmarks({ episodeId }),
+          jump: (id) => AppMessage.ClickedJumpToBookmark({ episodeId, id }),
+          delete: (id) => AppMessage.ClickedDeleteBookmark({ episodeId, id }),
+          changeNote: (id, draft) => AppMessage.ChangedBookmarkNote({ episodeId, id, draft }),
+          saveNote: (id) => AppMessage.SubmittedBookmarkNote({ episodeId, id }),
+        },
+      )
+    })(),
+  ]
+}
