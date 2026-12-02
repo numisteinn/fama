@@ -7,12 +7,15 @@ import {
   EpisodeProgress,
   FeedInfo,
   Me,
+  PronunciationList,
+  PronunciationRule,
   SampleList,
   SamplesRequest,
   UpdateEpisode,
   VoiceList,
   type Sample,
   type SourceInput,
+  UpsertPronunciation,
   type Voice,
   type VoiceRef,
 } from "@fama/contracts"
@@ -151,6 +154,19 @@ export function createApi(connection: Connection) {
         body: JSON.stringify(Schema.encodeSync(EpisodeProgress)(progress)),
       }),
     listVoices: async (): Promise<ReadonlyArray<Voice>> => (await json(VoiceList, "/api/voices")).voices,
+    fetchPronunciations: async (): Promise<ReadonlyArray<PronunciationRule>> =>
+      (await json(PronunciationList, "/api/pronunciations")).rules,
+    upsertPronunciation: (rule: UpsertPronunciation): Promise<PronunciationRule> =>
+      json(PronunciationRule, "/api/pronunciations", {
+        ...jsonBody(Schema.encodeSync(UpsertPronunciation)(rule)),
+        method: "PUT",
+      }),
+    deletePronunciation: async (id: string): Promise<void> => {
+      await send(`/api/pronunciations/${encodeURIComponent(id)}`, { method: "DELETE" }).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return
+        throw error
+      })
+    },
     feedUrl: async (): Promise<string> => (await json(FeedInfo, "/api/feed")).url,
   }
 }

@@ -1,5 +1,6 @@
 import * as Clipboard from "expo-clipboard"
 import * as Haptics from "expo-haptics"
+import { Link } from "expo-router"
 import { useEffect, useState } from "react"
 import { ActionSheetIOS, Alert, Keyboard, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native"
 import { Button, Icon, Tap } from "../../../components/ui"
@@ -97,6 +98,16 @@ export default function SettingsScreen() {
       ) : (
         <Status check={check} />
       )}
+
+      <View style={styles.group}>
+        <Link href="/settings/pronunciations" asChild>
+          <Tap style={styles.row} accessibilityRole="button" accessibilityLabel="Pronunciations">
+            <Icon name="textformat" size={20} />
+            <Text style={styles.settingLabel}>Pronunciations</Text>
+            <Icon name="chevron.right" size={14} color={colors.textTertiary} />
+          </Tap>
+        </Link>
+      </View>
 
       <View style={[styles.group, !api && styles.disabled]} pointerEvents={api ? "auto" : "none"}>
         <Tap style={styles.row} accessibilityRole="button" accessibilityLabel="Add to Podcasts" onPress={() => void feed("podcasts")}>

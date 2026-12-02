@@ -14,6 +14,7 @@ export default function SettingsStack() {
       }}
     >
       <Stack.Screen name="index" options={{ title: "Settings" }} />
+      <Stack.Screen name="pronunciations" options={{ title: "Pronunciations" }} />
     </Stack>
   )
 }
