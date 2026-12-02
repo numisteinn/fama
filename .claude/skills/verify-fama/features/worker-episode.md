@@ -14,6 +14,7 @@ The Mac worker pulls the oldest queued job, extracts the Document and stores it 
 - `job-voices` registers the worker's voices, which fill the voice menus.
 - `job-resume` lets a new worker take over a stale job after the 10-minute lease and skip finished chapters.
 - `job-wake` sends one `POST` to `WORKER_WAKE_URL` with `Authorization: Bearer <WORKER_WAKE_SECRET>` after a create, upload or retry stores a Queued job. A failed or slow wake never changes the client's response. No URL, no call.
+- `worker-compute-tier` includes the selected tier in the Modal drain summary. The fixed-corpus benchmark gives synthesis cost per audio hour for each Voice and tier.
 - `job-lease` gives each claim its own lease token. Every job call needs it, the source read included, and a call with another token gets `409`. The worker token opens only `/api/worker/*`.
 
 ## How to get to it (user POV)
@@ -38,6 +39,7 @@ Preconditions:
 - **Voice menu.** On the web, choose `Voice: Auto`. The menu lists the registered voices. On the iPhone, `$AD press 'label="Voice, Auto"'` lists the same voices.
 - **Wake.** Start a sink that logs requests: `python3 -m http.server 8791 --bind 127.0.0.1 >"$EVIDENCE/worker/wake-sink.log" 2>&1 &` (it answers `POST` with `501`, which is fine). Run `FAMA_VERIFY_WAKE_URL=http://127.0.0.1:8791/wake fama-verify up --no-worker`. Add a link on the web. The sink log has one `"POST /wake HTTP/1.1" 501` line, the add bar shows no error, and `$TMPDIR/fama-verify/api.log` has `worker wake answered 501`. Stop the sink and add another link: the row still appears, and `api.log` has `worker wake failed`. The secret header is proven by the API tests (`worker wake` in `apps/api/src/http.test.ts`), not here.
 - **Proof.** Save the series of status snapshots and the `wait` lines to `$EVIDENCE/worker/`. `down` copies `worker.log` to `$EVIDENCE/logs/`.
+- **Compute tier and cost.** From `worker/`, run `uv run python bakeoff/modal_cost.py --dry-run --gpus T4,CPU`. Check for five fresh containers and three Voice references. Run `uv run pytest tests/test_modal_cost.py` to check tier selection, report replay, and the duration limit offline. [The cost report](../../../../worker/bakeoff/COSTS.md) has the command for an operator-approved Modal run.
 
 ## Gotchas
 

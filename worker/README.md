@@ -71,7 +71,7 @@ Add `--gpus all` on a Linux host with an NVIDIA GPU. Without a GPU the worker ru
 
 - `wake`: a POST web endpoint. The API calls it after a create, upload or retry. The call must carry `Authorization: Bearer <WORKER_WAKE_SECRET>`, else `401`. It returns `202 {"dispatch": "start" | "idle" | "follow-up" | "skip"}`.
 - `sweep`: a cron every 5 minutes. It does the same as a wake.
-- `drain`: the GPU function (`GPU = "L4"`). It runs `fama work --drain` and exits when the queue is empty. Modal stops the container 30 seconds later.
+- `drain`: runs `fama work --drain` and exits when the queue is empty. Modal stops the container 30 seconds later. Set `FAMA_MODAL_GPU` when you deploy to select `T4`, `L4` (default), `A10G`, or `none` for CPU. The drain summary includes the selected tier.
 
 Both `wake` and `sweep` call one dispatcher. It reads the stats of `drain` and does one of four things:
 
@@ -119,11 +119,13 @@ To change a value, run `modal secret create fama ... --force` with all three val
 
 ### Measure GPU seconds per hour of audio
 
+Use [the fixed-corpus benchmark](bakeoff/COSTS.md) to compare synthesis cost across compute tiers. Use the drain logs and Modal usage for the cost of a full Worker run.
+
 Pricing needs this number. The worker logs two lines for it:
 
 ```
 [fama work] <episode>: ready, 3612s audio in 14 chapters, 118s wall
-[fama work] drained 3 jobs, 7410s audio in 251s wall
+[fama work] drained 3 jobs, 7410s audio in 251s wall, compute L4
 ```
 
 Modal bills the whole container life: cold start, the drain, and the 30 idle seconds before it stops. So use Modal's numbers for the cost, and the log for the audio.
@@ -134,7 +136,7 @@ Modal bills the whole container life: cold start, the drain, and the 30 idle sec
 4. GPU time: in the Modal dashboard, open the `fama-worker` app, then the `drain` function. Read the container seconds (GPU time) for the window from its usage view.
 5. GPU seconds per hour of audio = GPU seconds / (audio seconds / 3600).
 
-The `wall` figures show the cost of a warm container alone. The gap between them and Modal's number is cold start plus idle time. Do one run with Kokoro and one with Piper, because Piper runs on the CPU. Change `GPU` in `modal_app.py` (for example `"T4"`) and measure again to compare price per hour of audio.
+The `wall` figures show the cost of a warm container alone. The gap between them and Modal's number is cold start plus idle time. Measure Kokoro and Piper in separate runs because Piper runs on the CPU.
 
 ## Tests
 

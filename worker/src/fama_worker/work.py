@@ -237,7 +237,8 @@ def process_sample(api: Api, sample: ClaimedSample, voices: set[str]) -> None:
 
 
 def run(api_url: str, token: str, worker_id: str, *, out_dir: Path, once: bool = False, drain: bool = False,
-        first_job: Work | None = None, stop: threading.Event | None = None, api: Api | None = None) -> None:
+        first_job: Work | None = None, stop: threading.Event | None = None, api: Api | None = None,
+        compute_tier: str | None = None) -> None:
     """Pull jobs until stopped. `once` stops after one job or an empty queue.
     `drain` takes jobs until the queue is empty, then stops (the cloud worker runs this).
     `first_job` is a job this worker id already claimed; it is made before the first claim."""
@@ -274,4 +275,5 @@ def run(api_url: str, token: str, worker_id: str, *, out_dir: Path, once: bool =
         if once:
             break
     if drain:
-        log(f"drained {jobs} jobs, {audio_ms / 1000:.0f}s audio in {time.monotonic() - started:.0f}s wall")
+        tier = f", compute {compute_tier}" if compute_tier is not None else ""
+        log(f"drained {jobs} jobs, {audio_ms / 1000:.0f}s audio in {time.monotonic() - started:.0f}s wall{tier}")

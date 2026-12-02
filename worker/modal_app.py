@@ -32,7 +32,23 @@ import modal
 APP_NAME = "fama-worker"
 SECRET_NAME = "fama"
 MAX_DRAINS = 1  # concurrent GPU drains; each one takes jobs one after the other
-GPU = "L4"
+
+
+def parse_gpu(value: str) -> str | None:
+    tier = value.strip().upper()
+    if tier in {"NONE", "CPU"}:
+        return None
+    if tier not in {"T4", "L4", "A10G"}:
+        raise ValueError(f"Invalid FAMA_MODAL_GPU {value!r}. Use T4, L4, A10G, or none (CPU).")
+    return tier
+
+
+def modal_gpu(tier: str | None) -> str | None:
+    """Modal calls its A10G tier A10."""
+    return "A10" if tier == "A10G" else tier
+
+
+GPU = parse_gpu(os.environ.get("FAMA_MODAL_GPU", "L4"))
 DRAIN_TIMEOUT_S = 6 * 60 * 60  # a drain cut off mid-job leaves an expired lease; the next drain resumes it
 SCALEDOWN_S = 30  # idle seconds before Modal stops a drain container
 SWEEP_SCHEDULE = "*/5 * * * *"
@@ -166,16 +182,17 @@ app = modal.App(APP_NAME)
 secret = modal.Secret.from_name(SECRET_NAME)
 
 
-@app.function(image=worker_image, gpu=GPU, secrets=[secret], timeout=DRAIN_TIMEOUT_S,
-              max_containers=MAX_DRAINS, scaledown_window=SCALEDOWN_S)
+@app.function(image=worker_image, gpu=modal_gpu(GPU), secrets=[secret], timeout=DRAIN_TIMEOUT_S,
+              env={"FAMA_MODAL_GPU": GPU or "CPU"}, max_containers=MAX_DRAINS, scaledown_window=SCALEDOWN_S)
 def drain(job: dict | None = None, worker_id: str | None = None) -> None:
-    """`fama work --drain` on the GPU. `job` is one the dispatcher claimed as `worker_id`."""
+    """`fama work --drain` on the selected tier. `job` is one the dispatcher claimed as `worker_id`."""
     from fama_worker.api import parse_work
     from fama_worker.work import run
 
     worker_id = worker_id or f"modal-{os.environ.get('MODAL_TASK_ID', 'drain')}"
     run(os.environ["FAMA_API_URL"], os.environ["FAMA_WORKER_TOKEN"], worker_id,
-        out_dir=Path("/tmp/fama/work"), drain=True, first_job=parse_work(job) if job else None)
+        out_dir=Path("/tmp/fama/work"), drain=True, first_job=parse_work(job) if job else None,
+        compute_tier=os.environ["FAMA_MODAL_GPU"])
 
 
 @app.function(image=dispatch_image, secrets=[secret])
