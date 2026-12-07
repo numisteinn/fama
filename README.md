@@ -76,3 +76,12 @@ pnpm --filter @fama/infra exec alchemy destroy --stage home
 | `worker` | Python worker: extraction and TTS. |
 
 `CONTEXT.md` defines the terms.
+
+## Acknowledgements
+
+Fama builds on two open-source projects:
+
+- [pdf-narrator](https://github.com/mateogon/pdf-narrator) by Mateo Gonzalez Arrigorriaga. Parts of the worker are adapted from its code.
+- [abogen](https://github.com/denizsafak/abogen) by Deniz Şafak. Some features follow its ideas.
+
+`worker/NOTICE.md` has the details and licenses.

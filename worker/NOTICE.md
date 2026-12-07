@@ -18,6 +18,14 @@ The MIT License text of pdf-narrator:
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Ideas
+
+Some features follow ideas from [abogen](https://github.com/denizsafak/abogen) (MIT License). We did not copy its code.
+
+- The timing file and Read-Along (abogen's subtitles and sentence highlighting).
+- OCR for scanned PDFs.
+- The optional LLM pass that fixes Icelandic text.
+
 ## Models
 
 | Model | Used for | License |
