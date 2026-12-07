@@ -11,6 +11,7 @@
     "smoke:api": "pnpm --filter @fama/api smoke",
     "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error",
     "check:arch": "node tools/arch-check/index.mjs",
+    "check:ui": "node tools/ui-check/index.mjs",
     "fama": "pnpm --filter @fama/infra fama"
   },
   "devDependencies": {

@@ -79,7 +79,7 @@ export const BookmarksPanel = <M>(
               .children("Export Markdown"),
             dialog.close(h.button.attr("aria-label", "Close").class(buttonClass({ size: "icon-sm" }))).children(Icon.x(h)),
           ),
-          h.div.class("min-h-0 flex-1 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)]").children(
+          h.div.class("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[env(safe-area-inset-bottom)]").children(
             state.loadError !== null && h.div.class("flex items-center justify-between gap-2 py-3").children(
               h.p.attr("role", "alert").class("text-sm text-destructive").children(state.loadError),
               h.button.attr("type", "button").class(buttonClass({ size: "sm", variant: "outline" }))

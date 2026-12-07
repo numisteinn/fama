@@ -43,6 +43,56 @@
             ]
         },
         {
+            "name": "web-core-is-pure",
+            "kind": "no-depend",
+            "from": ["apps/web/src/core/**"],
+            "to": [
+                "apps/web/src/view/**",
+                "apps/web/src/components/**",
+                "apps/web/src/reader/**",
+                "apps/web/src/review/**",
+                "apps/web/src/narrate-again/**",
+                "apps/web/src/App.ts",
+                "apps/web/src/update.ts",
+                "apps/web/src/screenUpdate.ts",
+                "apps/web/src/model.ts",
+                "apps/web/src/message.ts"
+            ]
+        },
+        {
+            "name": "web-view-is-presentational",
+            "kind": "no-depend",
+            "from": ["apps/web/src/view/**"],
+            "to": [
+                "apps/web/src/App.ts",
+                "apps/web/src/update.ts",
+                "apps/web/src/screenUpdate.ts",
+                "apps/web/src/command.ts",
+                "apps/web/src/subscription.ts",
+                "apps/web/src/review/**",
+                "apps/web/src/reader/**",
+                "apps/web/src/narrate-again/**"
+            ]
+        },
+        {
+            "name": "web-screens-isolated",
+            "kind": "no-depend",
+            "from": ["apps/web/src/reader/**"],
+            "to": ["apps/web/src/review/**", "apps/web/src/narrate-again/**"]
+        },
+        {
+            "name": "web-review-isolated",
+            "kind": "no-depend",
+            "from": ["apps/web/src/review/**"],
+            "to": ["apps/web/src/reader/**", "apps/web/src/narrate-again/**"]
+        },
+        {
+            "name": "web-narrate-again-isolated",
+            "kind": "no-depend",
+            "from": ["apps/web/src/narrate-again/**"],
+            "to": ["apps/web/src/reader/**"]
+        },
+        {
             "name": "max-exports",
             "kind": "max-exports",
             "threshold": 25,

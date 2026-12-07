@@ -278,7 +278,7 @@ export const SettingsDialog = Html.component({
             dialog
               .popup(
                 h.div.class(
-                  "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-popover p-5 text-foreground shadow-[0_16px_48px_rgb(0_0_0/0.45)] outline-none transition-[opacity,scale] duration-200 ease-out data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
+                  "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-popover p-5 text-foreground shadow-[0_16px_48px_rgb(0_0_0/0.45)] outline-none transition-[opacity,scale] duration-200 ease-out data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
                 ),
               )
               .children(

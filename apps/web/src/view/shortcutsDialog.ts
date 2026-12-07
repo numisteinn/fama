@@ -41,7 +41,7 @@ export const ShortcutsDialog = <M>(h: Html.H<M>, open: boolean, close: M, canBoo
         dialog
           .popup(
             h.div.class(
-              "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-popover p-5 text-foreground shadow-xl outline-none",
+              "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-popover p-5 text-foreground shadow-xl outline-none",
             ),
           )
           .children(

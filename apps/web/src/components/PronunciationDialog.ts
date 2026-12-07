@@ -124,7 +124,7 @@ export const PronunciationDialog = <M>(h: Html.H<M>, id: string, props: Props, a
       dialog.portal(h.dialog)?.children(
         dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/60")),
         dialog.popup(h.div.class(
-          "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-popover p-5 text-foreground shadow-xl outline-none",
+          "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-popover p-5 text-foreground shadow-xl outline-none",
         )).children(
           h.div.class("mb-4 flex items-center justify-between").children(
             dialog.initialFocus(dialog.title(h.h2).attr("tabindex", "-1"))
