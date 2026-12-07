@@ -1,15 +1,17 @@
-import { Bookmark, CreateBookmark, Episode, segmentIndexAt } from "@fama/contracts"
+import { Bookmark, CreateBookmark, Episode, PronunciationRule, segmentIndexAt } from "@fama/contracts"
 import { Command, Component, Subscription, UiSchema } from "@effect/ui"
 import { Html, HtmlCommand } from "@effect/ui/html"
 import { Effect, Option, Queue, Redacted, Schema, Stream } from "effect"
 import { AudioPlayer } from "~/core/audio"
 import { TimingQuery, publicMediaPath } from "~/core/queries"
 import { chapterStartMs } from "~/core/timeline"
-import { ReaderFont, ReaderPrefs, ReaderSize, ReaderTheme, loadReaderPrefs, saveReaderPrefs } from "~/reader/readerPrefs"
+import {
+  ReaderFont, ReaderPrefs, ReaderSize, ReaderTheme, loadReaderPrefs, normalizeReaderPrefs, saveReaderPrefs,
+} from "~/reader/readerPrefs"
+import { READER_TOOLBAR_ID, ReaderSearchInput, ReaderSearchToggle } from "~/reader/readerRails"
 import { readHighlightSelection } from "~/reader/readerSelection"
 import {
-  Mark, READER_TOOLBAR_ID, ReaderSearchInput, ReaderSearchToggle, currentMarkOf, firstSearchMarkId, isSameMark,
-  readerView, segmentId, segmentStartsKey, segmentsForChapter, timingUrlsOf,
+  Mark, currentMarkOf, firstSearchMarkId, isSameMark, readerView, segmentId, segmentStartsKey, segmentsForChapter, timingUrlsOf,
 } from "~/reader/readerView"
 
 export { Mark, isSameMark, segmentId }
@@ -35,6 +37,7 @@ export const ReaderScreenProps = Schema.Struct({
   isPlaying: Schema.Boolean,
   bookmarks: Schema.optionalKey(Schema.Array(Bookmark)),
   isSavingHighlight: Schema.optionalKey(Schema.Boolean),
+  pronunciationRules: Schema.optionalKey(Schema.Array(PronunciationRule)),
 })
 export type ReaderScreenProps = typeof ReaderScreenProps.Type
 
@@ -47,6 +50,7 @@ export const ReaderScreenModel = Schema.Struct({
   isSettingsOpen: Schema.Boolean,
   prefs: ReaderPrefs,
   selection: Schema.NullOr(CreateBookmark),
+  copiedSegmentId: Schema.NullOr(Schema.String),
 })
 export type ReaderScreenModel = typeof ReaderScreenModel.Type
 
@@ -65,11 +69,17 @@ export const ReaderScreenMessage = UiSchema.TaggedEnum({
   ChangedHighlightSelection: { selection: Schema.NullOr(CreateBookmark) },
   KeptHighlightSelection: {},
   ClickedSaveHighlight: {},
+  ClickedChapter: { chapter: Schema.Number },
+  ClickedBookmarkSegment: { input: CreateBookmark },
+  ClickedCopySegment: { id: Schema.String, text: Schema.String },
+  CopiedSegment: { id: Schema.String },
+  ClickedJumpBookmark: { positionMs: Schema.Number },
   ChangedReaderPrefs: {
     changes: Schema.Struct({
       size: Schema.optional(ReaderSize),
       font: Schema.optional(ReaderFont),
       theme: Schema.optional(ReaderTheme),
+      focusDim: Schema.optional(Schema.Boolean),
     }),
   },
 })
@@ -126,6 +136,19 @@ export const SaveReaderPrefs = Command.make(
   }),
 )
 
+/** The clipboard, typed as possibly missing: a hardened browser or a test host may not expose it. */
+const clipboardOf = (): Clipboard | undefined => navigator.clipboard
+
+export const CopySegmentQuote = Command.make(
+  "reader/CopySegmentQuote",
+  { args: { id: Schema.String, text: Schema.String } },
+  ({ id, text }) =>
+    Effect.promise(async () => {
+      const clipboard = clipboardOf()
+      if (clipboard !== undefined) await clipboard.writeText(text).catch(() => undefined)
+    }).pipe(Effect.as(ReaderScreenMessage.CopiedSegment({ id }))),
+)
+
 export const ReaderScreenNoDeps = Html.component({
   name: "ReaderScreen",
   props: ReaderScreenProps,
@@ -153,6 +176,7 @@ export const ReaderScreenNoDeps = Html.component({
     isSettingsOpen: false,
     prefs: loadReaderPrefs(),
     selection: null,
+    copiedSegmentId: null,
   }),
   update: {
     ClickedSegment: ($, { chapter, segment }) =>
@@ -212,13 +236,25 @@ export const ReaderScreenNoDeps = Html.component({
       $.model.selection === null || $.props.isSavingHighlight === true
         ? $.model
         : $.emit(ReaderScreenEvents.SaveHighlight({ input: $.model.selection })),
+    ClickedChapter: ($, { chapter }) =>
+      $.evolve({ isFollowing: true, copiedSegmentId: null }).emit(
+        ReaderScreenEvents.PlayFrom({ positionMs: chapterStartMs($.props.episode.chapters, chapter) }),
+      ),
+    ClickedJumpBookmark: ($, { positionMs }) =>
+      $.evolve({ isFollowing: true, copiedSegmentId: null }).emit(ReaderScreenEvents.PlayFrom({ positionMs })),
+    ClickedBookmarkSegment: ($, { input }) =>
+      $.props.isSavingHighlight === true ? $.model : $.emit(ReaderScreenEvents.SaveHighlight({ input })),
+    ClickedCopySegment: ($, { id, text }) => $.run(CopySegmentQuote.make({ id, text })),
+    CopiedSegment: ($, { id }) => $.evolve({ copiedSegmentId: id }),
     ChangedReaderPrefs: ($, { changes }) => {
       const current = $.model.prefs
-      const prefs = {
+      const focusDim = changes.focusDim ?? current.focusDim
+      const prefs = normalizeReaderPrefs({
         size: changes.size ?? current.size,
         font: changes.font ?? current.font,
         theme: changes.theme ?? current.theme,
-      }
+        ...(focusDim === undefined ? {} : { focusDim }),
+      })
       return $.evolve({ prefs }).run(SaveReaderPrefs.make({ prefs }))
     },
   },
@@ -362,6 +398,10 @@ export const ReaderScreenNoDeps = Html.component({
       toggledSettings: ReaderScreenMessage.ToggledSettings,
       keepHighlightSelection: ReaderScreenMessage.KeptHighlightSelection,
       saveHighlight: ReaderScreenMessage.ClickedSaveHighlight,
+      selectChapter: (chapter) => ReaderScreenMessage.ClickedChapter({ chapter }),
+      bookmarkSegment: (input) => ReaderScreenMessage.ClickedBookmarkSegment({ input }),
+      copySegment: ({ id, text }) => ReaderScreenMessage.ClickedCopySegment({ id, text }),
+      jumpBookmark: (positionMs) => ReaderScreenMessage.ClickedJumpBookmark({ positionMs }),
       changedPrefs: (changes) => ReaderScreenMessage.ChangedReaderPrefs({ changes }),
     }),
 })
