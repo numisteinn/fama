@@ -2,6 +2,7 @@ import { Subscription } from "@effect/ui"
 import { Duration, Effect, Option, Queue, Stream } from "effect"
 import { AudioPlayer } from "~/core/audio"
 import { SETTING_KEYS, storedSettings } from "~/core/flags"
+import { applyTheme } from "~/core/theme"
 import { globalKeyMessage, playerKeyMessage } from "~/keyboardShortcuts"
 import { AppMessage } from "~/message"
 import { type AppModel, current, episodes, isWorking } from "~/model"
@@ -136,9 +137,10 @@ export const storageEventMessage = (key: string | null): Option.Option<AppMessag
 const keyboardSubscriptions = (model: AppModel, loaded: ReturnType<typeof current>) => {
   if (typeof window === "undefined" || model.isSettingsOpen ||
     Option.exists(loaded, ({ episode }) => model.bookmarkPanelEpisodeId === episode.id)) return []
-  const canPlay = !model.isShortcutsOpen && Option.isSome(loaded)
+  const canPlay = !model.isShortcutsOpen && !model.isCommandPaletteOpen && Option.isSome(loaded)
   const canRead = canPlay && hasText(loaded.value.episode)
-  const canSearch = model.screen._tag === "Library" && Option.isNone(model.maybeReaderEpisodeId) && !model.isShortcutsOpen
+  const canSearch = model.screen._tag === "Library" && Option.isNone(model.maybeReaderEpisodeId) &&
+    !model.isShortcutsOpen && !model.isCommandPaletteOpen
   return [
     Subscription.make(
       "app/globalKeys",
@@ -311,6 +313,10 @@ export const appSubscriptions = ({
 
     ...keyboardSubscriptions(model, loaded),
     bookmarkSubscription(model, loaded),
+
+    /** Paints the chosen theme onto the document root. */
+    typeof document !== "undefined" &&
+      Subscription.make("app/theme", model.theme, (theme) => scoped(() => applyTheme(theme), () => undefined)),
 
     /** Lock screen and OS media keys: title and artwork. */
     Subscription.make("app/mediaMetadata", mediaMetaDeps, ([title, chapterTitle, author, artworkUrl]) =>

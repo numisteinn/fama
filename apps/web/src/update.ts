@@ -33,6 +33,7 @@ import {
 import { fetchEpisodes, setServerProgress, withEpisodes } from "~/libraryState"
 import { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes, toDraft } from "~/model"
+import { shellDefaults, shellHandlers } from "~/paletteUpdate"
 import { playerOf, runPlayer } from "~/playerGlue"
 import { Player } from "~/playback/player"
 import { Playback, RATES, stepPlaybackRate } from "~/playback/model"
@@ -68,6 +69,7 @@ export const initApp = (flags: Flags): UpdateResult => {
     settingsOpens: 0,
     screen: Screen.Library(),
     screenOpens: 0,
+    ...shellDefaults(),
     maybeReaderEpisodeId: Option.none(),
     reviewSaves: {},
     reviewVoices: {},
@@ -245,6 +247,7 @@ const pickChapter = (value: string): Step => (model) => {
 const handle = (model: AppModel, message: AppMessage): StepReturn =>
   AppMessage.match(message, {
     ...featureHandlers(model),
+    ...shellHandlers(model),
     SucceededFetchEpisodes: ({ generation, request, episodes: list }) => {
       const isListed = isCurrent(model, generation) && request > model.libraryRequestsBeforeWrite
       const answered = answerLibrary(model, request)

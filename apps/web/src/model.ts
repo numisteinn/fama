@@ -9,6 +9,7 @@ import { EpisodeBookmarks } from "~/core/bookmarks"
 import { LibraryQuery } from "~/core/libraryFilter"
 import { QueueState } from "~/core/queueState"
 import { LibraryEdit } from "~/core/libraryOrganizeState"
+import { Theme } from "~/core/theme"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
 import { PlaybackState, currentPlayback } from "~/playback/model"
 import { SleepTimer } from "~/playback/sleepTimer"
@@ -23,6 +24,9 @@ export const Screen = UiSchema.TaggedEnum({
   Library: {},
   Review: { episodeId: EpisodeId, openId: Schema.Number },
   NarrateAgain: { episodeId: EpisodeId, openId: Schema.Number },
+  Notebook: {},
+  Voices: {},
+  Settings: {},
 })
 
 const ReviewSaveState = Schema.Struct({
@@ -104,6 +108,11 @@ export const AppModel = Schema.Struct({
   settingsOpens: Schema.Number,
   screen: Screen,
   screenOpens: Schema.Number,
+  theme: Theme,
+  isSidebarOpen: Schema.Boolean,
+  isCommandPaletteOpen: Schema.Boolean,
+  commandPaletteQuery: Schema.String,
+  commandPaletteIndex: Schema.Number,
   maybeReaderEpisodeId: Schema.Option(EpisodeId),
   reviewSaves: Schema.Record(Schema.String, ReviewSaveState),
   reviewVoices: Schema.Record(Schema.String, ReviewVoiceState),
