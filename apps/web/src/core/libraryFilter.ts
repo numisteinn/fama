@@ -6,15 +6,29 @@ export const libraryFilters = ["Inbox", "Listening", "Finished", "Archived"] as 
 export const LibraryFilter = Schema.Literals(libraryFilters)
 export const librarySorts = ["Recently played", "Newest", "Shortest"] as const
 export const LibrarySort = Schema.Literals(librarySorts)
+export const libraryShelves = ["All", "Icelandic", "Short", "Books"] as const
+export const LibraryShelf = Schema.Literals(libraryShelves)
+export type LibraryShelf = typeof LibraryShelf.Type
+export const libraryViewModes = ["shelf", "list"] as const
+export const LibraryViewMode = Schema.Literals(libraryViewModes)
+export type LibraryViewMode = typeof LibraryViewMode.Type
 
 export const LibraryQuery = Schema.Struct({
   search: Schema.String,
   filter: LibraryFilter,
   sort: LibrarySort,
+  shelf: Schema.optionalKey(LibraryShelf),
+  viewMode: Schema.optionalKey(LibraryViewMode),
 })
 export type LibraryQuery = typeof LibraryQuery.Type
 
-export const defaultLibraryQuery: LibraryQuery = { search: "", filter: "Inbox", sort: "Recently played" }
+export const defaultLibraryQuery: LibraryQuery = {
+  search: "",
+  filter: "Inbox",
+  sort: "Recently played",
+  shelf: "All",
+  viewMode: "shelf",
+}
 
 export const effectiveProgress = (episode: Episode, local: EpisodeProgress | undefined) =>
   mergeProgress(local ?? null, episode.progress).progress
@@ -36,15 +50,57 @@ const matchesSearch = (episode: Episode, search: string) =>
   episode.author?.toLowerCase().includes(search) === true ||
   episode.chapters.some((chapter) => chapter.title.toLowerCase().includes(search))
 
+/** A Short shelf episode runs for less than 20 minutes. */
+const shortShelfMs = 20 * 60_000
+
+/** The primary subtag of a language tag, lowercased: `is`, `is-IS` and `is_IS` all give `is`. */
+const primarySubtag = (language: string) => language.toLowerCase().split(/[-_]/)[0] ?? ""
+
+/** Whether an episode belongs on a shelf. `All` takes every episode. */
+export const matchesShelf = (episode: Episode, shelf: LibraryShelf): boolean => {
+  if (shelf === "Icelandic") return episode.language !== null && primarySubtag(episode.language) === "is"
+  if (shelf === "Short") {
+    const duration = episode.durationMs ?? totalMs(episode.chapters)
+    return duration > 0 && duration < shortShelfMs
+  }
+  if (shelf === "Books") return episode.source._tag === "File"
+  return true
+}
+
+export type ShelfCounts = {
+  readonly All: number
+  readonly Icelandic: number
+  readonly Short: number
+  readonly Books: number
+  readonly Archived: number
+}
+
+/** How many episodes each shelf holds. Archived episodes count only on the Archived shelf. */
+export const shelfCounts = (episodes: ReadonlyArray<Episode>): ShelfCounts => {
+  const counts = { All: 0, Icelandic: 0, Short: 0, Books: 0, Archived: 0 }
+  for (const episode of episodes) {
+    if (episode.archivedAt !== null) {
+      counts.Archived++
+    } else {
+      counts.All++
+      if (matchesShelf(episode, "Icelandic")) counts.Icelandic++
+      if (matchesShelf(episode, "Short")) counts.Short++
+      if (matchesShelf(episode, "Books")) counts.Books++
+    }
+  }
+  return counts
+}
+
 export const filterLibrary = (
   episodes: ReadonlyArray<Episode>,
   localProgress: Readonly<Record<string, EpisodeProgress>>,
   query: LibraryQuery,
 ) => {
   const search = query.search.trim().toLowerCase()
+  const shelf = query.shelf ?? "All"
   const counts = { Inbox: 0, Listening: 0, Finished: 0, Archived: 0 }
   const rows = episodes.flatMap((episode) => {
-    if (!matchesSearch(episode, search)) return []
+    if (!matchesSearch(episode, search) || !matchesShelf(episode, shelf)) return []
     const entry = effectiveProgress(episode, localProgress[episode.id])
     const progress = libraryProgress(episode, entry)
     const filters = episode.archivedAt !== null ? ["Archived"] as const

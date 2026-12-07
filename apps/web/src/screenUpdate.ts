@@ -16,7 +16,7 @@ import { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes } from "~/model"
 import { type Step, type StepReturn, combine } from "~/transition"
 
-const openReview = (episodeId: EpisodeId): Step => (model) => {
+export const openReview = (episodeId: EpisodeId): Step => (model) => {
   const episode = episodes(model).find((item) => item.id === episodeId)
   if (!episode || episode.job._tag !== "Review") return { model }
   const openId = model.screenOpens + 1
@@ -72,7 +72,7 @@ const openNarrateAgain = (episodeId: EpisodeId): Step => (model) => {
   }
 }
 
-const toggleReader: Step = (model) => {
+export const toggleReader: Step = (model) => {
   if (Option.isSome(model.maybeReaderEpisodeId)) {
     return { model: { ...model, maybeReaderEpisodeId: Option.none() } }
   }
@@ -199,21 +199,14 @@ const submitNarrateAgainVoice =
 /** Closes a sub-screen or Read-along when its backing episode or playback state no longer supports it. */
 export const reconcileScreen: Step = (model) => {
   let screen = model.screen
-  switch (screen._tag) {
-    case "Library":
-      break
-    case "Review": {
-      const id = screen.episodeId
-      const episode = episodes(model).find((item) => item.id === id)
-      if (!episode || episode.job._tag !== "Review") screen = Screen.Library()
-      break
-    }
-    case "NarrateAgain": {
-      const id = screen.episodeId
-      const episode = episodes(model).find((item) => item.id === id)
-      if (!episode || (episode.job._tag !== "Ready" && episode.job._tag !== "Failed")) screen = Screen.Library()
-      break
-    }
+  if (screen._tag === "Review") {
+    const id = screen.episodeId
+    const episode = episodes(model).find((item) => item.id === id)
+    if (!episode || episode.job._tag !== "Review") screen = Screen.Library()
+  } else if (screen._tag === "NarrateAgain") {
+    const id = screen.episodeId
+    const episode = episodes(model).find((item) => item.id === id)
+    if (!episode || (episode.job._tag !== "Ready" && episode.job._tag !== "Failed")) screen = Screen.Library()
   }
 
   const maybeReaderEpisodeId = Option.filter(model.maybeReaderEpisodeId, (id) =>

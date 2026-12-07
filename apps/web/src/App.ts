@@ -3,10 +3,9 @@ import { Html } from "@effect/ui/html"
 import { Layer, Option } from "effect"
 import { audioCommandsLayer } from "~/core/audio"
 import { appCommandsLayer } from "~/command"
-import { playbackDialogs, queuedIds, settingsDialog, upNextDialog } from "~/appDialogs"
+import { appOverlays, appSidebar, appTopBar, placeholderScreen, queuedIds, voiceMenuData } from "~/appShell"
 import { Flags } from "~/core/flags"
 import { hasText } from "~/core/timeline"
-import { languageName, sortedVoices } from "~/core/voices"
 import { AppMessage } from "~/message"
 import { AppModel, Screen, current, episodes, toDraft } from "~/model"
 import { NarrateAgainScreen } from "~/narrate-again/NarrateAgainScreen"
@@ -17,7 +16,7 @@ import { appSubscriptions } from "~/subscription"
 import { initApp, updateApp } from "~/update"
 import { AddBar, AddBarEvents } from "~/view/addBar"
 import { Library, LibraryEvents } from "~/view/library"
-import { PlayerBar, PlayerBarEvents, UpNextButton } from "~/view/playerBar"
+import { PlayerBar, PlayerBarEvents } from "~/view/playerBar"
 
 /**
  * Root application component without provided command layers, so unit tests can resolve or stub
@@ -128,19 +127,7 @@ export const AppComponent = Html.component({
       },
     })
 
-    const selectedVoice = Option.flatMap(model.maybeVoice, (id) =>
-      Option.fromNullishOr(model.voices.find((voice) => voice.id === id)),
-    )
-    const voiceName = Option.match(selectedVoice, { onNone: () => "Auto", onSome: (voice) => voice.name })
-    const voiceOptions = [
-      { value: "", name: "Auto" },
-      ...sortedVoices(model.voices).map((voice) => ({
-        value: voice.id,
-        name: voice.name,
-        group: languageName(voice.language),
-        previewUrl: voice.previewUrl,
-      })),
-    ]
+    const { voiceName, selectedVoiceId, voiceOptions } = voiceMenuData(model)
 
     const visibleNonReview = isReaderOpen
       ? null
@@ -159,7 +146,7 @@ export const AppComponent = Html.component({
                 canSubmit: toDraft(model)._tag !== "Empty",
                 speed: model.speed,
                 voiceName,
-                selectedVoiceId: Option.getOrElse(Option.map(selectedVoice, (voice) => voice.id), () => ""),
+                selectedVoiceId,
                 voiceOptions,
               },
               h,
@@ -213,6 +200,9 @@ export const AppComponent = Html.component({
               ),
           ],
           Review: () => null,
+          Notebook: () => placeholderScreen(h, model, "Notebook"),
+          Voices: () => placeholderScreen(h, model, "Voices"),
+          Settings: () => placeholderScreen(h, model, "Settings"),
           NarrateAgain: ({ episodeId, openId }) => {
             const episode = episodes(model).find((item) => item.id === episodeId)
             if (!episode) return null
@@ -290,29 +280,19 @@ export const AppComponent = Html.component({
         ),
     })
 
-    return h.div.children(
-      h.main
-        .class("mx-auto w-full max-w-2xl px-4 pt-[env(safe-area-inset-top)] sm:px-6")
-        .style({ paddingBottom: Option.isSome(activeLoaded) ? "11rem" : "3rem" })
-        .children(
-          h.header.class("flex h-14 items-center justify-between").children(
-            h.span.class("flex items-center").children(
-              h.img.attrs({ src: "/lockup-dark.svg", alt: "Fama" }).class("logo-dark h-7 w-auto"),
-              h.img.attrs({ src: "/lockup-light.svg", alt: "Fama" }).class("logo-light h-7 w-auto"),
-            ),
-            h.div.class("flex items-center gap-1").children(
-              Option.isNone(activeLoaded) &&
-                UpNextButton(h, queueIds.length, model.queue.isOpen, AppMessage.OpenedQueue()),
-              settingsDialog(h, model),
-            ),
-          ),
-          reviewContent,
-          readerContent,
-          visibleNonReview,
+    return h.div.class("min-h-dvh bg-background text-foreground").children(
+      h.div.class("flex min-h-dvh w-full").children(
+        ...appSidebar(h, model),
+        h.div.class("flex min-w-0 flex-1 flex-col").children(
+          appTopBar(h, model, queueIds.length, Option.isSome(activeLoaded)),
+          h.main
+            .class("mx-auto w-full max-w-4xl flex-1 px-4 pt-6 sm:px-6")
+            .style({ paddingBottom: Option.isSome(activeLoaded) ? "11rem" : "3rem" })
+            .children(reviewContent, readerContent, visibleNonReview),
         ),
+      ),
       playerBar,
-      ...playbackDialogs(h, model),
-      upNextDialog(h, model, queueIds),
+      ...appOverlays(h, model, queueIds),
     )
   },
 })

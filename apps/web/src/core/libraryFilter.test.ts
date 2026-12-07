@@ -1,6 +1,15 @@
 import type { Episode, EpisodeId } from "@fama/contracts"
+import { Schema } from "effect"
 import { describe, expect, test } from "vitest"
-import { defaultLibraryQuery, effectiveProgress, filterLibrary, libraryProgress } from "~/core/libraryFilter"
+import {
+  defaultLibraryQuery,
+  effectiveProgress,
+  filterLibrary,
+  LibraryQuery,
+  libraryProgress,
+  matchesShelf,
+  shelfCounts,
+} from "~/core/libraryFilter"
 
 const createdAt = "2026-11-20T12:00:00.000Z"
 const yesterday = "2026-11-19T12:00:00.000Z"
@@ -87,6 +96,92 @@ describe("library filters", () => {
     expect(sorted("Recently played")).toEqual(["partial", "no-duration", "long"])
     expect(sorted("Newest")).toEqual(["no-duration", "long", "partial"])
     expect(sorted("Shortest")).toEqual(["partial", "long", "no-duration"])
+  })
+})
+
+describe("smart shelves", () => {
+  const ids = (episodes: ReadonlyArray<Episode>) => episodes.map((episode) => episode.id)
+
+  test("Icelandic takes is, is-IS, is_IS and IS, and nothing else", () => {
+    const icelandic = makeEpisode("is", { language: "is" })
+    const region = makeEpisode("is-IS", { language: "is-IS" })
+    const underscore = makeEpisode("is_IS", { language: "is_IS" })
+    const upper = makeEpisode("IS", { language: "IS" })
+    const english = makeEpisode("en", { language: "en" })
+    const none = makeEpisode("none", { language: null })
+    const list = [icelandic, region, underscore, upper, english, none]
+    const expected = ["is", "is-IS", "is_IS", "IS"]
+    expect(ids(list.filter((episode) => matchesShelf(episode, "Icelandic")))).toEqual(expected)
+    const result = filterLibrary(list, {}, { ...defaultLibraryQuery, shelf: "Icelandic" })
+    expect(ids(result.rows.map(({ episode }) => episode))).toEqual(expected)
+    expect(matchesShelf(english, "All")).toBe(true)
+    expect(matchesShelf(none, "All")).toBe(true)
+  })
+
+  test("Short is under 20 minutes, from durationMs or the Chapters", () => {
+    const short = makeEpisode("short", { durationMs: 19 * 60_000 })
+    const exactly = makeEpisode("exactly", { durationMs: 20 * 60_000 })
+    const chaptersOnly = makeEpisode("chapters", {
+      durationMs: null,
+      chapters: [{ index: 0, title: "Part one", durationMs: 300_000, url: "/media/short.m4a", timingUrl: null }],
+    })
+    const unknown = makeEpisode("unknown", { durationMs: null, chapters: [] })
+    const list = [short, exactly, chaptersOnly, unknown]
+    const expected = ["short", "chapters"]
+    expect(ids(list.filter((episode) => matchesShelf(episode, "Short")))).toEqual(expected)
+    const result = filterLibrary(list, {}, { ...defaultLibraryQuery, shelf: "Short" })
+    expect(ids(result.rows.map(({ episode }) => episode))).toEqual(expected)
+    expect(matchesShelf(unknown, "Short")).toBe(false)
+  })
+
+  test("Books are File sources only", () => {
+    const file = makeEpisode("file", {
+      source: { _tag: "File", fileName: "book.epub", contentType: "application/epub+zip" },
+    })
+    const url = makeEpisode("url", { source: { _tag: "Url", url: "https://example.com/story" } })
+    const text = makeEpisode("text")
+    const list = [file, url, text]
+    expect(ids(list.filter((episode) => matchesShelf(episode, "Books")))).toEqual(["file"])
+    const result = filterLibrary(list, {}, { ...defaultLibraryQuery, shelf: "Books" })
+    expect(ids(result.rows.map(({ episode }) => episode))).toEqual(["file"])
+    expect(matchesShelf(text, "All")).toBe(true)
+  })
+
+  test("All takes every episode, and an omitted shelf or viewMode acts as All", () => {
+    const plain = makeEpisode("plain")
+    const archived = makeEpisode("archived", { archivedAt: tomorrow })
+    expect([plain, archived].every((episode) => matchesShelf(episode, "All"))).toBe(true)
+    expect(defaultLibraryQuery.shelf).toBe("All")
+    expect(defaultLibraryQuery.viewMode).toBe("shelf")
+
+    const bare = Schema.decodeUnknownSync(LibraryQuery)({ search: "", filter: "Inbox", sort: "Newest" })
+    expect(bare.shelf).toBeUndefined()
+    expect(bare.viewMode).toBeUndefined()
+    expect(filterLibrary([plain, archived], {}, bare).counts).toEqual({
+      Inbox: 1,
+      Listening: 0,
+      Finished: 0,
+      Archived: 1,
+    })
+    expect(ids(filterLibrary([plain, archived], {}, bare).rows.map(({ episode }) => episode))).toEqual(["plain"])
+  })
+
+  test("shelfCounts leaves archived episodes out of the shelves except Archived", () => {
+    const archivedIcelandic = makeEpisode("archived-is", { language: "is", durationMs: 60_000, archivedAt: tomorrow })
+    const icelandicBook = makeEpisode("is-book", {
+      language: "is",
+      durationMs: 25 * 60_000,
+      source: { _tag: "File", fileName: "book.epub", contentType: "application/epub+zip" },
+    })
+    const shortEnglish = makeEpisode("short-en", { language: "en", durationMs: 60_000 })
+    expect(shelfCounts([archivedIcelandic, icelandicBook, shortEnglish])).toEqual({
+      All: 2,
+      Icelandic: 1,
+      Short: 1,
+      Books: 1,
+      Archived: 1,
+    })
+    expect(shelfCounts([])).toEqual({ All: 0, Icelandic: 0, Short: 0, Books: 0, Archived: 0 })
   })
 })
 

@@ -8,6 +8,8 @@ import { ApiFailure, ApiToken, Connection } from "~/core/api"
 import { QueueOperation } from "~/core/queueState"
 import { StoredProgress } from "~/core/flags"
 import { LibraryAction, LibraryWrite } from "~/core/libraryOrganizeState"
+import { LibraryViewMode } from "~/core/libraryFilter"
+import { Theme } from "~/core/theme"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
 import { PlayerShortcut } from "~/playback/model"
 
@@ -145,6 +147,22 @@ export const AppMessage = UiSchema.TaggedEnum({
     rate: Schema.Number,
     autoArchiveOnFinish: Schema.Boolean,
   },
+
+  // Navigation, shelves, theme, sidebar & command palette
+  ClickedNavigate: { destination: Schema.Literals(["Home", "ReadAlong", "Notebook", "Review", "Voices", "Settings"]) },
+  SelectedSmartShelf: { shelf: Schema.Literals(["All", "Icelandic", "Short", "Books", "Archive"]) },
+  ChangedLibraryViewMode: { viewMode: LibraryViewMode },
+  ToggledTheme: {},
+  SelectedTheme: { theme: Theme },
+  ToggledMobileSidebar: {},
+  ClosedMobileSidebar: {},
+  ToggledCommandPalette: {},
+  ClosedCommandPalette: {},
+  ChangedCommandPaletteQuery: { value: Schema.String },
+  MovedCommandPaletteSelection: { delta: Schema.Literals([-1, 1]) },
+  SelectedCommandPaletteIndex: { index: Schema.Number },
+  SubmittedCommandPalette: {},
+  ExecutedCommandPaletteItem: { index: Schema.Number },
 
   // Pronunciation dictionary
   RequestedOpenPronunciations: {},

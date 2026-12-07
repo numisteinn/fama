@@ -49,10 +49,24 @@ export const playerKeyMessage = (event: Event): Option.Option<AppMessage> => {
   return message
 }
 
+/** ⌘K and Ctrl+K open the palette, even from inside an input or a button. */
+const opensCommandPalette = (event: Event): event is KeyboardEvent =>
+  event instanceof KeyboardEvent &&
+  !event.defaultPrevented &&
+  !event.isComposing &&
+  !event.repeat &&
+  !event.altKey &&
+  (event.metaKey || event.ctrlKey) &&
+  event.key.toLowerCase() === "k"
+
 export const globalKeyMessage = (
   event: Event,
   { canRead, canSearch }: { readonly canRead: boolean; readonly canSearch: boolean },
 ): Option.Option<AppMessage> => {
+  if (opensCommandPalette(event)) {
+    event.preventDefault()
+    return Option.some(AppMessage.ToggledCommandPalette())
+  }
   if (!takesShortcut(event)) return Option.none()
   if (canRead && !event.repeat && event.key.toLowerCase() === "r") {
     event.preventDefault()
