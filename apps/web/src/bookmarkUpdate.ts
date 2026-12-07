@@ -1,4 +1,4 @@
-import type { BookmarkId, EpisodeId } from "@fama/contracts"
+import type { Bookmark, BookmarkId, EpisodeId } from "@fama/contracts"
 import { Option, Record, Redacted } from "effect"
 import {
   CreateBookmark, DeleteBookmark, DownloadBookmarksMarkdown, FetchBookmarks, Highlight, Moment, UpdateBookmarkNote,
@@ -7,6 +7,7 @@ import { type EpisodeBookmarks, emptyBookmarks, inPlaybackOrder } from "~/core/b
 import { chapterStartMs } from "~/core/timeline"
 import type { AppMessage } from "~/message"
 import { type AppModel, current } from "~/model"
+import { fetchAllBookmarks } from "~/notebookUpdate"
 import { runPlayer } from "~/playerGlue"
 import { Player } from "~/playback/player"
 import type { AppCommand, StepReturn } from "~/transition"
@@ -64,6 +65,38 @@ const endEdit = (state: EpisodeBookmarks, id: BookmarkId, clearDraft: boolean): 
   ...state,
   pendingEdits: state.pendingEdits.filter((pending) => pending !== id),
   noteDrafts: clearDraft ? Record.remove(state.noteDrafts, id) : state.noteDrafts,
+})
+
+/** The Notebook lists every Bookmark of the User: a confirmed write shows there at once. */
+const notebookWritten = (model: AppModel, bookmark: Bookmark): AppModel =>
+  model.notebook.items === null
+    ? model
+    : {
+        ...model,
+        notebook: {
+          ...model.notebook,
+          items: [bookmark, ...model.notebook.items.filter((item) => item.id !== bookmark.id)],
+        },
+      }
+
+/** A confirmed delete leaves the Notebook's pending set and its list. */
+const notebookDeleted = (model: AppModel, id: BookmarkId): AppModel => ({
+  ...model,
+  notebook: {
+    ...model.notebook,
+    pendingDeletes: model.notebook.pendingDeletes.filter((pending) => pending !== id),
+    items: model.notebook.items === null ? null : model.notebook.items.filter((item) => item.id !== id),
+  },
+})
+
+/** A refused delete leaves the Notebook's pending set with the reason it shows. */
+const notebookFailed = (model: AppModel, id: BookmarkId, message: string): AppModel => ({
+  ...model,
+  notebook: {
+    ...model.notebook,
+    pendingDeletes: model.notebook.pendingDeletes.filter((pending) => pending !== id),
+    error: message,
+  },
 })
 
 type BookmarkEvent = Extract<AppMessage, { _tag:
@@ -157,17 +190,27 @@ export const bookmarkHandlers = (model: AppModel) => ({
     const state = stateOf(model, episodeId)
     const edited = isCapture ? { ...state, capture: "saved" as const } : endEdit(state, bookmark.id, true)
     const items = inPlaybackOrder([...state.items.filter((item) => item.id !== bookmark.id), bookmark])
-    return writeCompleted(model, episodeId, { ...edited, items })
+    const result = writeCompleted(model, episodeId, { ...edited, items })
+    return { ...result, model: notebookWritten(result.model, bookmark) }
   },
   SucceededDeleteBookmark: ({ generation, episodeId, id }) => {
     if (generation !== model.connectionGeneration) return { model }
     const state = endEdit(stateOf(model, episodeId), id, true)
-    return writeCompleted(model, episodeId, { ...state, items: state.items.filter((item) => item.id !== id) })
+    const result = writeCompleted(model, episodeId, { ...state, items: state.items.filter((item) => item.id !== id) })
+    const next = { ...result, model: notebookDeleted(result.model, id) }
+    if (next.model.screen._tag !== "Notebook") return next
+    const refreshed = fetchAllBookmarks(next.model)
+    return { model: refreshed.model, commands: [...(next.commands ?? []), ...(refreshed.commands ?? [])] }
   },
   FailedWriteBookmark: ({ generation, episodeId, id, failure }) => {
     if (generation !== model.connectionGeneration) return { model }
     const state = stateOf(model, episodeId)
     const edited = id === null ? { ...state, capture: "idle" as const } : endEdit(state, id, false)
-    return { model: withState(model, episodeId, { ...edited, writeError: failure.message }) }
+    const next = withState(model, episodeId, { ...edited, writeError: failure.message })
+    return {
+      model: id !== null && next.notebook.pendingDeletes.includes(id)
+        ? notebookFailed(next, id, failure.message)
+        : next,
+    }
   },
 } satisfies BookmarkHandlers)

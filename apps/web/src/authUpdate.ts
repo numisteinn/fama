@@ -3,10 +3,12 @@ import { FetchAuthConfig, LogoutClient, SendEmailLink, VerifyEmailLink } from "~
 import { bookmarkDefaults } from "~/bookmarkUpdate"
 import { FetchVoices, StoreConnection, focusAddText } from "~/command"
 import { apiToken, isSameConnection, type ApiToken, type Connection } from "~/core/api"
+import { feedDefaults, loadFeed } from "~/feedUpdate"
 import { libraryOrganizeDefaults } from "~/libraryOrganize"
 import { fetchLibrary } from "~/libraryState"
 import type { AppMessage } from "~/message"
 import { Screen, type AppModel } from "~/model"
+import { notebookDefaults } from "~/notebookUpdate"
 import { pronunciationDefaults } from "~/pronunciationUpdate"
 import { queueDefaults, requestQueue } from "~/queueUpdate"
 import { combine, type Step, type StepReturn, type UpdateResult } from "~/transition"
@@ -28,6 +30,8 @@ const changeConnection = (model: AppModel, connection: Connection): AppModel => 
     ...libraryOrganizeDefaults,
     ...authDefaults,
     ...bookmarkDefaults,
+    ...notebookDefaults,
+    ...feedDefaults,
     ...pronunciationDefaults,
     ...queueDefaults,
     voices: [],
@@ -83,7 +87,14 @@ const saveSettings = (model: AppModel, connection: Connection): UpdateResult => 
   const store = StoreConnection.make({ connection })
   if (isSameConnection(connection, model.connection)) return { model: closed, commands: [store] }
   const library = loadLibrary(changeConnection(closed, connection))
-  return { model: library.model, commands: [store, ...library.commands] }
+  if (model.screen._tag !== "Settings") return { model: library.model, commands: [store, ...library.commands] }
+  const feed = loadFeed(library.model)
+  const feedCommands = feed.commands ?? []
+  if (connection.origin === model.connection.origin) {
+    return { model: { ...feed.model, authConfig: model.authConfig }, commands: [store, ...library.commands, ...feedCommands] }
+  }
+  const config = loadAuthConfig({ ...feed.model, settingsOpens: feed.model.settingsOpens + 1 })
+  return { model: config.model, commands: [store, ...library.commands, ...feedCommands, ...config.commands] }
 }
 
 const clearAccount = (model: AppModel, connection: Connection): AppModel => ({
@@ -115,9 +126,11 @@ export const followStoredConnection = (connection: Connection): Step => (model) 
     authConfig: sameOrigin ? model.authConfig : null,
   }
   const library = signedOut ? { model: changed, commands: [] } : loadLibrary(changed)
-  if (!model.isSettingsOpen || sameOrigin) return library
-  const auth = loadAuthConfig({ ...library.model, settingsOpens: model.settingsOpens + 1 })
-  return { model: auth.model, commands: [...library.commands, ...auth.commands] }
+  const refreshed = model.screen._tag === "Settings" && !signedOut ? loadFeed(library.model) : { model: library.model, commands: [] }
+  const feed = { model: refreshed.model, commands: [...library.commands, ...(refreshed.commands ?? [])] }
+  if (!(model.isSettingsOpen || model.screen._tag === "Settings") || sameOrigin) return feed
+  const auth = loadAuthConfig({ ...feed.model, settingsOpens: model.settingsOpens + 1 })
+  return { model: auth.model, commands: [...feed.commands, ...auth.commands] }
 }
 
 const finishVerify = (model: AppModel, token: ApiToken | null, error: string | null): UpdateResult => {
@@ -157,7 +170,8 @@ export const authHandlers = (model: AppModel): AuthHandlers => {
     RequestedCloseSettings: () => ({ model: { ...model, isSettingsOpen: false } }),
     SavedSettings: ({ connection: next }) => saveSettings(model, next),
     GotAuthConfig: (reply) => ({
-      model: reply.origin === connection.origin && reply.openId === model.settingsOpens && model.isSettingsOpen
+      model: (model.isSettingsOpen || model.screen._tag === "Settings") &&
+        reply.origin === connection.origin && reply.openId === model.settingsOpens
         ? { ...model, authConfig: reply.config }
         : model,
     }),

@@ -1,6 +1,6 @@
 # Empty Library
 
-The web and iPhone show folded Ribbon + Fan Pan when the Library has no Episodes.
+The web Home shows a first-run screen when the Inbox has no Episodes and no filter. The iPhone shows folded Ribbon + Fan Pan.
 
 ## Sub-features
 
@@ -14,7 +14,7 @@ Connect the app to a server with an empty Library. On iPhone, open the Library t
 ## Driving it with preview tools and agent-device
 
 - Use a fresh local verification instance. Check that `fama-verify api GET /api/episodes` returns an empty list.
-- Open the web Library. Check that the 160 px sleeping Pan image loads from `/pan-sleeping.png`.
+- Open web Home. Check the first-run screen. Choose an article preset and check that it fills Link or text. Choose Upload a file and check the file picker. Search or choose another filter and check the filtered empty state.
 - On iPhone, open the Library tab. Check that folded Pan appears above “Nothing to listen to yet.” Save a screenshot with `agent-device`.
 
 ## Gotchas

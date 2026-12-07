@@ -39,10 +39,13 @@ type Actions<M> = {
   readonly remove: (id: string) => M
 }
 
+export type PronunciationBodyProps = Omit<Props, "open">
+export type PronunciationBodyActions<M> = Omit<Actions<M>, "close">
+
 export const PronunciationSpoken = Html.ref("PronunciationSpoken", "input")
 export const PronunciationSearch = Html.ref("PronunciationSearch", "input")
 
-const form = <M>(h: Html.H<M>, props: Props, actions: Actions<M>) => {
+const form = <M>(h: Html.H<M>, props: PronunciationBodyProps, actions: PronunciationBodyActions<M>) => {
   const { draft, editingId, pending } = props
   const editing = editingId !== null
   const disabled = pending || props.rules === null
@@ -81,7 +84,12 @@ const form = <M>(h: Html.H<M>, props: Props, actions: Actions<M>) => {
   )
 }
 
-const ruleRow = <M>(h: Html.H<M>, rule: PronunciationRule, pending: boolean, actions: Actions<M>) => {
+const ruleRow = <M>(
+  h: Html.H<M>,
+  rule: PronunciationRule,
+  pending: boolean,
+  actions: PronunciationBodyActions<M>,
+) => {
   const language = languageName(rule.language)
   const label = `${rule.term}, ${language}`
   return h.li.key(rule.id).class("flex flex-wrap items-center justify-between gap-2 py-3").children(
@@ -99,7 +107,11 @@ const ruleRow = <M>(h: Html.H<M>, rule: PronunciationRule, pending: boolean, act
   )
 }
 
-const ruleList = <M>(h: Html.H<M>, { rules, search, pending }: Props, actions: Actions<M>) => {
+const ruleList = <M>(
+  h: Html.H<M>,
+  { rules, search, pending }: PronunciationBodyProps,
+  actions: PronunciationBodyActions<M>,
+) => {
   if (rules === null) return pending ? h.p.attr("role", "status").class("text-sm").children("Loading rules…") : null
   return h.div.class("flex flex-col gap-2").children(
     h.label.class(FIELD).children(
@@ -114,6 +126,21 @@ const ruleList = <M>(h: Html.H<M>, { rules, search, pending }: Props, actions: A
         .children(...rules.map((rule) => ruleRow(h, rule, pending, actions))),
   )
 }
+
+/** The form, error alert, retry and rule list: everything a Pronunciation screen shows above the dialog's shell. */
+export const PronunciationBody = <M>(
+  h: Html.H<M>,
+  props: PronunciationBodyProps,
+  actions: PronunciationBodyActions<M>,
+) => [
+  form(h, props, actions),
+  h.div.class("mt-4 flex flex-col gap-3 border-t border-border pt-4").children(
+    props.error === null ? null : h.p.attr("role", "alert").class("text-sm text-destructive").children(props.error),
+    props.error !== null && props.rules === null && h.button.attr("type", "button").on("click", actions.retry)
+      .class(buttonClass({ variant: "outline" }, "self-start")).children("Retry"),
+    ruleList(h, props, actions),
+  ),
+]
 
 export const PronunciationDialog = <M>(h: Html.H<M>, id: string, props: Props, actions: Actions<M>) =>
   Dialog(h, {
@@ -131,13 +158,7 @@ export const PronunciationDialog = <M>(h: Html.H<M>, id: string, props: Props, a
               .class("text-base font-semibold outline-none").children("Pronunciations"),
             dialog.close(h.button.attr("aria-label", "Close").class(buttonClass({ size: "icon-sm" }))).children(Icon.x(h)),
           ),
-          form(h, props, actions),
-          h.div.class("mt-4 flex flex-col gap-3 border-t border-border pt-4").children(
-            props.error === null ? null : h.p.attr("role", "alert").class("text-sm text-destructive").children(props.error),
-            props.error !== null && props.rules === null && h.button.attr("type", "button").on("click", actions.retry)
-              .class(buttonClass({ variant: "outline" }, "self-start")).children("Retry"),
-            ruleList(h, props, actions),
-          ),
+          ...PronunciationBody(h, props, actions),
         ),
       ) ?? h.span,
   })

@@ -2,21 +2,49 @@ import { UiSchema } from "@effect/ui"
 import { Menu } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
-import { libraryFilters, librarySorts, type LibraryQuery } from "~/core/libraryFilter"
+import {
+  libraryFilters,
+  librarySorts,
+  type LibraryQuery,
+  type LibraryViewMode,
+} from "~/core/libraryFilter"
 import { LibraryAction, type LibraryEdit } from "~/core/libraryOrganizeState"
 import { buttonClass, cx } from "~/ui/button"
 import * as Icon from "~/ui/icon"
+import * as NavIcon from "~/ui/navIcons"
 import { LibraryTitleRef } from "~/ui/refs"
 
 const INPUT_CLASS = "h-9 min-w-0 rounded-lg border border-input bg-background px-3 text-base outline-none focus:border-ring sm:text-sm"
+
+/** The shelf/list switch, drawn only when the App listens for the change. */
+const viewToggle = <M>(change: (viewMode: LibraryViewMode) => M, selected: LibraryViewMode, h: Html.H<M>) => {
+  const modeButton = (mode: LibraryViewMode, label: string, glyph: "grid" | "list") =>
+    h.button
+      .attrs({ type: "button", "aria-pressed": String(selected === mode) })
+      .on("click", change(mode))
+      .class(
+        buttonClass(
+          { size: "sm" },
+          cx("rounded-[8px] px-2.5", selected === mode ? "bg-accent text-foreground" : "text-muted-foreground"),
+        ),
+      )
+      .children(glyph === "grid" ? NavIcon.layoutGrid(h, "size-3.5") : NavIcon.list(h, "size-3.5"), label)
+  return h.div
+    .attrs({ role: "group", "aria-label": "Library view" })
+    .class("inline-flex items-center gap-0.5 rounded-[11px] border border-border bg-surface p-[3px]")
+    .children(modeButton("shelf", "Shelf", "grid"), modeButton("list", "List", "list"))
+}
 
 export const LibraryControls = <M>(
   query: LibraryQuery,
   counts: Readonly<Record<LibraryQuery["filter"], number>>,
   h: Html.H<M>,
   emit: (action: LibraryAction) => M,
-) =>
-  h.div.class("mb-4 flex flex-col gap-2.5").children(
+  onViewMode?: (viewMode: LibraryViewMode) => M,
+) => {
+  const viewMode = query.viewMode ?? "shelf"
+
+  return h.div.class("mb-4 flex flex-col gap-2.5").children(
     h.div.class("relative flex items-center").children(
       h.input
         .attrs({ type: "search", id: "library-search", "aria-label": "Search library", placeholder: "Search library" })
@@ -43,17 +71,21 @@ export const LibraryControls = <M>(
               .children(String(counts[value])))
         }),
       ),
-      h.select
-        .attr("aria-label", "Sort library")
-        .value(query.sort)
-        .on("change", ({ value }) => {
-          const sort = librarySorts.find((item) => item === value)
-          return sort === undefined ? undefined : emit(LibraryAction.Sort({ value: sort }))
-        })
-        .class(cx(INPUT_CLASS, "h-8 px-2"))
-        .children(...librarySorts.map((sort) => h.option.key(sort).attr("value", sort).children(sort))),
+      h.div.class("flex items-center gap-2").children(
+        h.select
+          .attr("aria-label", "Sort library")
+          .value(query.sort)
+          .on("change", ({ value }) => {
+            const sort = librarySorts.find((item) => item === value)
+            return sort === undefined ? undefined : emit(LibraryAction.Sort({ value: sort }))
+          })
+          .class(cx(INPUT_CLASS, "h-8 px-2"))
+          .children(...librarySorts.map((sort) => h.option.key(sort).attr("value", sort).children(sort))),
+        onViewMode !== undefined && viewToggle(onViewMode, viewMode, h),
+      ),
     ),
   )
+}
 
 export const editEpisodeForm = <M>(
   edit: typeof LibraryEdit.Type,

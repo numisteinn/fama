@@ -141,7 +141,7 @@ describe("NotebookScreen", () => {
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(NotebookHost, props())
       scene
-        .expect(HtmlLocator.role("heading", { name: "What you kept." })).toExist()
+        .expect(HtmlLocator.role("heading", { name: "Notebook" })).toExist()
         .expect(HtmlLocator.role("heading", { name: "Harbour Days" })).toExist()
         .expect(HtmlLocator.role("heading", { name: "Fjörður" })).toExist()
         .expect(Locator.text("Jón Sigurðsson", { exact: true })).toExist()

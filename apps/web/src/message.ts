@@ -9,6 +9,7 @@ import { QueueOperation } from "~/core/queueState"
 import { StoredProgress } from "~/core/flags"
 import { LibraryAction, LibraryWrite } from "~/core/libraryOrganizeState"
 import { LibraryViewMode } from "~/core/libraryFilter"
+import { NotebookFilter } from "~/core/notebookExport"
 import { Theme } from "~/core/theme"
 import { NarrateAgainSubmitTarget } from "~/narrate-again/model"
 import { PlayerShortcut } from "~/playback/model"
@@ -33,6 +34,24 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededSaveBookmark: { ...bookmarkResponse, bookmark: Bookmark, isCapture: Schema.Boolean },
   SucceededDeleteBookmark: { ...bookmarkResponse, id: BookmarkId },
   FailedWriteBookmark: { ...bookmarkResponse, id: Schema.NullOr(BookmarkId), failure: ApiFailure },
+
+  // Notebook: every Bookmark of the User, across the library
+  RequestedAllBookmarks: {},
+  SucceededFetchAllBookmarks: {
+    generation: Schema.Number,
+    request: Schema.Number,
+    items: Schema.Array(Bookmark),
+  },
+  FailedFetchAllBookmarks: { generation: Schema.Number, request: Schema.Number, failure: ApiFailure },
+  ChangedNotebookFilter: { filter: NotebookFilter },
+  ChangedNotebookSearch: { value: Schema.String },
+  ClickedPlayFromBookmark: { episodeId: EpisodeId, positionMs: Schema.Number },
+  ClickedDeleteNotebookBookmark: { episodeId: EpisodeId, id: BookmarkId },
+  ClickedCopyNotebookMarkdown: { markdown: Schema.String },
+  SucceededCopyNotebookMarkdown: {},
+  FailedCopyNotebookMarkdown: {},
+  CompletedResetNotebookCopied: {},
+  ClickedDownloadNotebookMarkdown: { markdown: Schema.String },
 
   // Library
   SucceededFetchEpisodes: {
@@ -147,6 +166,20 @@ export const AppMessage = UiSchema.TaggedEnum({
     rate: Schema.Number,
     autoArchiveOnFinish: Schema.Boolean,
   },
+
+  // Feed, Settings screen & the Home hero
+  SucceededFetchFeed: { generation: Schema.Number, url: Schema.Redacted(Schema.String) },
+  FailedFetchFeed: { generation: Schema.Number, failure: ApiFailure },
+  ClickedRotateFeedToken: {},
+  SucceededRotateFeed: { generation: Schema.Number, url: Schema.Redacted(Schema.String) },
+  FailedRotateFeed: { generation: Schema.Number, failure: ApiFailure },
+  ClickedCopySettingsFeedUrl: {},
+  ClickedCopyConnectLink: {},
+  SucceededCopyFeedText: { target: Schema.Literals(["feed", "connect"]) },
+  FailedCopyFeedText: {},
+  CompletedResetFeedCopied: { target: Schema.Literals(["feed", "connect"]) },
+  ClickedEmptyUploadFile: {},
+  ClickedOpenReaderForEpisode: { episodeId: EpisodeId },
 
   // Navigation, shelves, theme, sidebar & command palette
   ClickedNavigate: { destination: Schema.Literals(["Home", "ReadAlong", "Notebook", "Review", "Voices", "Settings"]) },

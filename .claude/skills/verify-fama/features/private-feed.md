@@ -11,7 +11,7 @@ A user copies the private feed URL from Settings and adds it to a podcast app. T
 - `feed-enclosure` serves each enclosure with `206` for a Range request, type `audio/x-m4a`, and a length that matches the bytes.
 - `feed-transcript` gives an item a `podcast:transcript` tag when each chapter has a timing file. The tag points to a WebVTT transcript on the timeline of the book file: one cue for each Segment, the Document text, and each cue starts where the voice starts that text in the book file.
 - `feed-private` refuses a wrong feed token, while the right token needs no header. The feed token gets `401` on `/api/*`, and a media path under `uploads/` gets `404`.
-- `feed-rotate` (`POST /api/feed/rotate`, no UI yet) gives a new feed URL, and the old feed and media URLs get `401`.
+- `feed-rotate` (`POST /api/feed/rotate`, web Feed & Settings → Rotate token) gives a new feed URL, and the old feed and media URLs get `401`.
 
 ## How to get to it (user POV)
 
@@ -50,3 +50,7 @@ Preconditions:
 - Apple Podcasts shows no transcripts for a private feed: "Because private RSS feeds are not processed in Apple Podcasts Connect, transcripts are not displayed for episodes that are not distributed to the Apple Podcasts catalog" (https://podcasters.apple.com/support/5316-transcripts-on-apple-podcasts). Other apps that read `podcast:transcript` (for example Pocket Casts, which takes VTT) can.
 - An episode made before timing files has no transcript tag, and its transcript path is `404`.
 - A podcast app caches the feed. A real-app check is not part of this map.
+
+## Full Settings page
+
+Open Feed & Settings. Check the live Feed URL. Copy it, then Rotate token. Check that the URL changes and the old Feed gets 401. Select Cream Light and Dark Obsidian; reload and check persistence. Change Auto-archive finished episodes and check persistence. Use the connection form to save the local token; keep the Settings dialog available from its top-bar trigger. On a managed local server, test sign-in and sign-out too.

@@ -1,7 +1,7 @@
 import {
   AddQueueItem, AuthConfig, AuthSession, Bookmark, type BookmarkId, BookmarkList, CreateBookmark, EmailAuthStart,
-  EmailAuthVerify, type EpisodeId, PronunciationList, PronunciationRule, Queue, ReplaceQueue, Timing, UpdateBookmark,
-  UpsertPronunciation,
+  EmailAuthVerify, type EpisodeId, FeedInfo, PronunciationList, PronunciationRule, Queue, ReplaceQueue, Timing,
+  UpdateBookmark, UpsertPronunciation,
 } from "@fama/contracts"
 import { Effect, Redacted, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
@@ -11,8 +11,10 @@ const bookmarkPath = (id: BookmarkId) => `/api/bookmarks/${encodeURIComponent(id
 const encodeCreateBookmark = Schema.encodeSync(CreateBookmark)
 const encodeUpdateBookmark = Schema.encodeSync(UpdateBookmark)
 
-export const fetchBookmarks = (connection: Connection, episodeId: EpisodeId) =>
-  sendJson(BookmarkList, connection, "GET", `/api/bookmarks?episodeId=${encodeURIComponent(episodeId)}`)
+export const fetchBookmarks = (connection: Connection, episodeId?: EpisodeId) =>
+  episodeId === undefined
+    ? sendJson(BookmarkList, connection, "GET", "/api/bookmarks")
+    : sendJson(BookmarkList, connection, "GET", `/api/bookmarks?episodeId=${encodeURIComponent(episodeId)}`)
 
 export const createBookmark = (connection: Connection, episodeId: EpisodeId, input: CreateBookmark) =>
   sendJson(Bookmark, connection, "POST", `${episodePath(episodeId)}/bookmarks`, {
@@ -26,6 +28,10 @@ export const updateBookmarkNote = (connection: Connection, id: BookmarkId, input
 
 export const deleteBookmark = (connection: Connection, id: BookmarkId) =>
   send(connection, "DELETE", bookmarkPath(id))
+
+export const fetchFeed = (connection: Connection) => sendJson(FeedInfo, connection, "GET", "/api/feed")
+
+export const rotateFeed = (connection: Connection) => sendJson(FeedInfo, connection, "POST", "/api/feed/rotate")
 
 export const fetchTiming = (origin: string, timingUrl: string) =>
   sendJson(Timing, { origin, token: apiToken("") }, "GET", timingUrl)

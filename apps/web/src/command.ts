@@ -15,9 +15,10 @@ import { HtmlCommand } from "@effect/ui/html"
 import { Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { authCommandsLayer, type AuthCommandServices } from "~/authCommands"
-import { CreateBookmark, DeleteBookmark, FetchBookmarks, UpdateBookmarkNote } from "~/bookmarkCommands"
+import { CreateBookmark, DeleteBookmark, FetchAllBookmarks, FetchBookmarks, UpdateBookmarkNote } from "~/bookmarkCommands"
 import { ApiFailure, Connection, episodePath, putProgress, send, sendJson } from "~/core/api"
 import { AUTO_ARCHIVE_KEY, PROGRESS_PREFIX, storedProgress } from "~/core/flags"
+import { type FeedCommandServices, feedCommandsLayer } from "~/feedCommands"
 import { SetEpisodeProgress, UpdateEpisode } from "~/libraryOrganizeCommands"
 import { RequestPronunciations } from "~/pronunciationCommands"
 import { type QueueCommandServices, queueCommandLayers } from "~/queueCommands"
@@ -411,6 +412,8 @@ export class ChangeReviewVoice extends Command.Service<ChangeReviewVoice>()("app
 export type AppCommandServices =
   | AuthCommandServices
   | QueueCommandServices
+  | FeedCommandServices
+  | FetchAllBookmarks
   | CreateBookmark
   | DeleteBookmark
   | FetchBookmarks
@@ -435,6 +438,8 @@ export type AppCommandServices =
 export const appCommandsLayer = Layer.mergeAll(
   authCommandsLayer,
   ...queueCommandLayers,
+  feedCommandsLayer,
+  FetchAllBookmarks.layer,
   CreateBookmark.layer,
   DeleteBookmark.layer,
   FetchBookmarks.layer,

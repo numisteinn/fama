@@ -146,10 +146,7 @@ export const VoiceLabScreen = <M, R = never>(
   return h.section.class("flex flex-col gap-5").children(
     h.div.class("flex flex-wrap items-start justify-between gap-3").children(
       h.div.class("min-w-0").children(
-        h.h1.class(`${SERIF} text-2xl tracking-[-0.015em] sm:text-[28px]`).children("Voice Lab & Pronunciation"),
-        h.p.class("mt-1 text-sm text-muted-foreground").children(
-          "The voices your worker has registered, with instant previews. Pick a personal default for each language.",
-        ),
+        h.h1.class(`${SERIF} text-2xl tracking-[-0.015em] sm:text-[28px]`).children("Voice Lab"),
       ),
       languageTabs(props, h, emit, { en: enCount, is: isCount }),
     ),
@@ -164,6 +161,9 @@ export const VoiceLabScreen = <M, R = never>(
     visible.length === 0 &&
       !isLoading &&
       h.p.attr("role", "status").class("text-sm text-muted-foreground").children("No voices for this language yet."),
-    hasPronunciations ? h.div.children(props.pronunciationsSlot) : undefined,
+    hasPronunciations ? h.section.attr("aria-label", "Pronunciation dictionary").class("flex flex-col gap-4").children(
+      h.h2.class(`${SERIF} text-xl`).children("Pronunciation dictionary"),
+      props.pronunciationsSlot,
+    ) : undefined,
   )
 }

@@ -27,3 +27,7 @@ Attach `harbour-days.epub` in the web Add bar. Click Add and let the Worker narr
 - A Bookmark uses offsets from one Chapter. Make each Read-along selection within one Chapter. The panel and Markdown use the full Episode timeline.
 - Save note writes the note to the API. Clear the text and save to remove the note.
 - B has no effect while typing in a text field. Open the keyboard shortcuts help while an Episode is loaded to see B.
+
+## Notebook
+
+Open Notebook in the sidebar. It loads `GET /api/bookmarks` across all Episodes. Search quotes and notes, choose All, With notes, English or Íslenska, then use Copy Markdown or Download .md. Click a saved position to play it in Read-along. Delete a Bookmark and confirm it is absent from the refreshed API list. A failed fetch shows Retry.

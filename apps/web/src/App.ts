@@ -3,9 +3,10 @@ import { Html } from "@effect/ui/html"
 import { Layer, Option } from "effect"
 import { audioCommandsLayer } from "~/core/audio"
 import { appCommandsLayer } from "~/command"
-import { appOverlays, appSidebar, appTopBar, placeholderScreen, queuedIds, voiceMenuData } from "~/appShell"
+import { appOverlays, appSidebar, appTopBar, queuedIds, voiceMenuData } from "~/appShell"
+import { notebookScreen, settingsScreen, voicesScreen, voiceLabCommandsLayer } from "~/appScreens"
 import { Flags } from "~/core/flags"
-import { hasText } from "~/core/timeline"
+import { chapterStartMs, hasText } from "~/core/timeline"
 import { AppMessage } from "~/message"
 import { AppModel, Screen, current, episodes, toDraft } from "~/model"
 import { NarrateAgainScreen } from "~/narrate-again/NarrateAgainScreen"
@@ -117,6 +118,7 @@ export const AppComponent = Html.component({
             isPlaying: playback.isPlaying,
             bookmarks: bookmarks?.items ?? [],
             isSavingHighlight: bookmarks?.capture === "saving",
+            pronunciationRules: model.pronunciations.rules ?? [],
           },
           onEmit: {
             PlayFrom: ({ positionMs }) => AppMessage.RequestedPlayFromReader({ positionMs }),
@@ -173,6 +175,7 @@ export const AppComponent = Html.component({
                     maybeLibraryFailure: model.maybeLibraryFailure,
                     currentEpisodeId: Option.map(activeLoaded, ({ playback }) => playback.episodeId),
                     isCurrentPlaying: isMainPlaying,
+                    currentPositionMs: Option.match(activeLoaded, { onNone: () => 0, onSome: ({ playback, episode }) => chapterStartMs(episode.chapters, playback.chapter) + playback.offsetMs }),
                     rowErrors: model.rowErrors,
                     armedDeletes: model.armedDeletes,
                     query: model.libraryQuery,
@@ -186,6 +189,10 @@ export const AppComponent = Html.component({
                   (event) =>
                     LibraryEvents.match(event, {
                       ClickedTryAgain: () => AppMessage.ClickedTryAgain(),
+                      ChangedViewMode: ({ viewMode }) => AppMessage.ChangedLibraryViewMode({ viewMode }),
+                      ClickedUploadFile: () => AppMessage.ClickedEmptyUploadFile(),
+                      PickedPresetUrl: ({ url }) => AppMessage.UpdatedAddText({ value: url }),
+                      OpenedReader: ({ episodeId }) => AppMessage.ClickedOpenReaderForEpisode({ episodeId }),
                       Played: ({ episodeId }) => AppMessage.ClickedPlayEpisode({ episodeId }),
                       OpenedReview: ({ episodeId }) => AppMessage.ClickedOpenReview({ episodeId }),
                       OpenedNarrateAgain: ({ episodeId }) => AppMessage.ClickedOpenNarrateAgain({ episodeId }),
@@ -200,9 +207,9 @@ export const AppComponent = Html.component({
               ),
           ],
           Review: () => null,
-          Notebook: () => placeholderScreen(h, model, "Notebook"),
-          Voices: () => placeholderScreen(h, model, "Voices"),
-          Settings: () => placeholderScreen(h, model, "Settings"),
+          Notebook: () => notebookScreen(h, model),
+          Voices: () => voicesScreen(h, model),
+          Settings: () => settingsScreen(h, model),
           NarrateAgain: ({ episodeId, openId }) => {
             const episode = episodes(model).find((item) => item.id === episodeId)
             if (!episode) return null
@@ -286,7 +293,7 @@ export const AppComponent = Html.component({
         h.div.class("flex min-w-0 flex-1 flex-col").children(
           appTopBar(h, model, queueIds.length, Option.isSome(activeLoaded)),
           h.main
-            .class("mx-auto w-full max-w-4xl flex-1 px-4 pt-6 sm:px-6")
+            .class("mx-auto w-full max-w-7xl flex-1 px-4 pt-6 sm:px-6")
             .style({ paddingBottom: Option.isSome(activeLoaded) ? "11rem" : "3rem" })
             .children(reviewContent, readerContent, visibleNonReview),
         ),
@@ -298,5 +305,5 @@ export const AppComponent = Html.component({
 })
 
 export const App = AppComponent.pipe(
-  Component.provide(Layer.mergeAll(appCommandsLayer, audioCommandsLayer)),
+  Component.provide(Layer.mergeAll(appCommandsLayer, audioCommandsLayer, voiceLabCommandsLayer)),
 )

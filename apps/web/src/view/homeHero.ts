@@ -370,9 +370,6 @@ export const FirstRunEmpty = <M>(
     .children(
       EarMark(h),
       h.h2.class(`${SERIF} text-[26px] tracking-[-0.015em]`).children("Your listening shelf is quiet."),
-      h.p.class("mt-2 max-w-[460px] text-[14px] leading-relaxed text-muted-foreground").children(
-        "Paste any URL, drop a PDF or EPUB into the bar above, or start with a sample below. Chapters begin playing as soon as Chapter 1 finishes synthesizing.",
-      ),
       h.div.class("mt-5.5 grid w-full gap-2.5 text-left sm:grid-cols-3").children(
         Preset("Try English essay", "URL · English", h, () =>
           emit(FirstRunEmptyEvents.ClickedPresetUrl({ url: englishUrl, language: "en" })),

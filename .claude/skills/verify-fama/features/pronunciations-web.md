@@ -27,3 +27,7 @@ Use a T3 preview tab on the local web app. Run `fama-verify up --no-worker`, the
 
 - The API identifies each rule by Term and Language. To change either field, add a rule with the new values and delete the old rule.
 - The Worker uses current rules on its next claim. See [Pronunciation dictionary](./pronunciations.md) for audio verification.
+
+## Voice Lab
+
+Open Voice Lab. The page fetches rules and shows the same dictionary form inline. Run the add, search, edit and delete steps above here too. Choose a catalog Voice as the default; return Home and check the Add bar. Play a Voice preview, start Episode playback, and confirm that the preview stops. Opening Read-along fetches rules when absent; matching text has dotted underlines.

@@ -4,13 +4,17 @@ import { Dialog, DialogEvents } from "@effect/ui-kit"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Story } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Option, Stream } from "effect"
+import { Effect, Option, Redacted, Stream } from "effect"
 import { AppComponent } from "~/App"
 import { filterLibrary } from "~/core/libraryFilter"
 import { baseModel, defaultFlags, harbourDays, withEpisodes, withPlayback } from "~/fixture"
 import { globalKeyMessage } from "~/keyboardShortcuts"
 import { AppMessage } from "~/message"
 import { Screen } from "~/model"
+import { FetchAllBookmarks } from "~/bookmarkCommands"
+import { FetchFeed } from "~/feedCommands"
+import { FetchAuthConfig } from "~/authCommands"
+import { RequestPronunciations } from "~/command"
 import { PersistTheme } from "~/paletteUpdate"
 import { Playback } from "~/playback/model"
 import { appSubscriptions } from "~/subscription"
@@ -99,16 +103,20 @@ describe("sidebar navigation", () => {
         .click(button("Notebook"))
         .expect(button("Notebook")).toHaveAttribute("aria-current", "page")
         .expect(HtmlLocator.role("heading", { name: "Notebook" })).toExist()
-        .expect(Locator.text("0 bookmarks")).toExist()
+        .resolve(FetchAllBookmarks, AppMessage.SucceededFetchAllBookmarks({ generation: 0, request: 1, items: [] }))
+        .expect(Locator.text("No bookmarks yet.")).toExist()
         .click(button("Voice Lab"))
         .expect(button("Voice Lab")).toHaveAttribute("aria-current", "page")
-        .expect(HtmlLocator.role("heading", { name: "Voice Lab" })).toExist()
-        .expect(Locator.text("1 registered voice")).toExist()
+        .expect(Locator.inside(Locator.attr("aria-label", "Breadcrumb"), Locator.tag("strong"))).toHaveText("Voice Lab")
+        .resolve(RequestPronunciations, AppMessage.SucceededFetchPronunciations({ generation: 0, rules: [] }))
+        .expect(button("Voice Lab")).toHaveAttribute("aria-current", "page")
         .click(button("Feed & Settings"))
         .expect(button("Feed & Settings")).toHaveAttribute("aria-current", "page")
         .expect(HtmlLocator.role("heading", { name: "Feed, Devices & Settings" })).toExist()
         .expect(button("Dark Obsidian")).toHaveAttribute("aria-pressed", "true")
         .expect(button("Cream Light")).toHaveAttribute("aria-pressed", "false")
+        .resolve(FetchFeed, AppMessage.SucceededFetchFeed({ generation: 0, url: Redacted.make("https://example.test/feed/t.xml") }))
+        .resolve(FetchAuthConfig, AppMessage.GotAuthConfig({ origin: "", openId: 1, config: { email: false, apple: false } }))
         .click(button("Review Studio"))
         .expect(button("Review Studio")).toHaveAttribute("aria-current", "page")
         .expect(Locator.inside(Locator.attr("aria-label", "Breadcrumb"), Locator.tag("strong")))
@@ -127,10 +135,14 @@ describe("sidebar navigation", () => {
       story.given(shellModel([harbourDays, reviewEpisode]))
       story.send(AppMessage.ClickedNavigate({ destination: "Notebook" }))
       expect(story.model.screen).toEqual(Screen.Notebook())
+      story.resolve(FetchAllBookmarks, AppMessage.SucceededFetchAllBookmarks({ generation: 0, request: 1, items: [] }))
       story.send(AppMessage.ClickedNavigate({ destination: "Voices" }))
       expect(story.model.screen).toEqual(Screen.Voices())
+      story.resolve(RequestPronunciations, AppMessage.SucceededFetchPronunciations({ generation: 0, rules: [] }))
       story.send(AppMessage.ClickedNavigate({ destination: "Settings" }))
       expect(story.model.screen).toEqual(Screen.Settings())
+      story.resolve(FetchFeed, AppMessage.SucceededFetchFeed({ generation: 0, url: Redacted.make("https://example.test/feed/t.xml") }))
+      story.resolve(FetchAuthConfig, AppMessage.GotAuthConfig({ origin: "", openId: 1, config: { email: false, apple: false } }))
       story.send(AppMessage.ClickedNavigate({ destination: "Review" }))
       expect(story.model.screen).toEqual(Screen.Review({ episodeId: reviewEpisode.id, openId: 1 }))
       story.send(AppMessage.ClickedNavigate({ destination: "Home" }))
@@ -264,6 +276,7 @@ describe("the ⌘K palette", () => {
         .keydown(search, "Enter")
         .expect(palette).toBeAbsent()
         .expect(HtmlLocator.role("heading", { name: "Notebook" })).toExist()
+        .resolve(FetchAllBookmarks, AppMessage.SucceededFetchAllBookmarks({ generation: 0, request: 1, items: [] }))
 
       // A row click runs the item it stands for.
       scene
@@ -271,6 +284,7 @@ describe("the ⌘K palette", () => {
         .expect(palette).toExist()
         .type(search, "notebook")
         .click(option(/Go to Notebook/))
+        .resolve(FetchAllBookmarks, AppMessage.SucceededFetchAllBookmarks({ generation: 0, request: 2, items: [] }))
         .expect(palette).toBeAbsent()
 
       // The keyed palette closes on its own, leaving the unkeyed shortcuts dialog alone.

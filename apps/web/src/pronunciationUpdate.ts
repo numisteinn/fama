@@ -1,6 +1,7 @@
 import type { ClaimPronunciation, PronunciationRule } from "@fama/contracts"
 import { Component } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
+import { Option } from "effect"
 import { RequestPronunciations } from "~/command"
 import { PronunciationSearch, PronunciationSpoken } from "~/components/PronunciationDialog"
 import type { AppMessage } from "~/message"
@@ -38,11 +39,20 @@ const request = (model: AppModel, req: Request, patch: Partial<Pronunciations> =
   commands: [RequestPronunciations.make({ connection: model.connection, generation: model.connectionGeneration, request: req })],
 })
 
-const canWrite = (state: Pronunciations) => state.open && state.rules !== null && !state.pending
+/** The list is in use: the Settings dialog, the Voice Lab, or the Reader that marks its rules. */
+const isPronunciationActive = (model: AppModel) => model.pronunciations.open || model.screen._tag === "Voices"
+
+const canWrite = (model: AppModel) =>
+  isPronunciationActive(model) && model.pronunciations.rules !== null && !model.pronunciations.pending
+
+export const ensurePronunciations = (model: AppModel): StepReturn =>
+  model.pronunciations.rules === null && !model.pronunciations.pending
+    ? request(model, { _tag: "Fetch" })
+    : { model }
 
 const submit = (model: AppModel): StepReturn => {
   const state = model.pronunciations
-  if (!canWrite(state)) return { model }
+  if (!canWrite(model)) return { model }
   const term = state.draft.term.trim()
   const spoken = state.draft.spoken.trim()
   if (term.length < 1 || term.length > 120) return change(model, { error: "Enter a term with 1 to 120 characters" })
@@ -59,7 +69,7 @@ type Handlers = {
 
 export const pronunciationHandlers = (model: AppModel): Handlers => {
   const state = model.pronunciations
-  const canChange = canWrite(state)
+  const canChange = canWrite(model)
   const canChangeKey = canChange && state.editingId === null
   const changeDraft = (patch: Partial<ClaimPronunciation>) =>
     change(model, { draft: { ...state.draft, ...patch }, error: null })
@@ -75,9 +85,11 @@ export const pronunciationHandlers = (model: AppModel): Handlers => {
       return request(model, { _tag: "Fetch" }, { open: true, rules: null })
     },
     RequestedClosePronunciations: () => change(model, { open: false, search: "" }),
-    RequestedFetchPronunciations: () => state.open && !state.pending && state.rules === null
-      ? request(model, { _tag: "Fetch" })
-      : { model },
+    RequestedFetchPronunciations: () =>
+      (isPronunciationActive(model) || Option.isSome(model.maybeReaderEpisodeId)) && !state.pending &&
+        state.rules === null
+        ? request(model, { _tag: "Fetch" })
+        : { model },
     ChangedPronunciationSearch: ({ value }) => change(model, { search: value }),
     ChangedPronunciationTerm: ({ value }) => canChangeKey ? changeDraft({ term: value }) : { model },
     ChangedPronunciationSpoken: ({ value }) => canChange ? changeDraft({ spoken: value }) : { model },
@@ -111,7 +123,7 @@ export const pronunciationHandlers = (model: AppModel): Handlers => {
         rules: (state.rules ?? []).filter((rule) => rule.id !== id),
         ...(state.editingId === id ? resetDraft : {}),
       })
-      return state.open && result.model !== model
+      return isPronunciationActive(model) && result.model !== model
         ? { ...result, commands: [HtmlCommand.focus(PronunciationSearch, () => Component.noop)] }
         : result
     },

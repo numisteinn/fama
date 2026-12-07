@@ -49,11 +49,7 @@ const filters = [
 ] as const satisfies ReadonlyArray<{ readonly value: NotebookFilter; readonly label: string }>
 
 const header = <M>(h: Html.H<M>) =>
-  h.header.class("flex flex-col gap-1").children(
-    h.h1.class(cx(SERIF, "text-[28px] leading-tight")).children("What you ", h.em.children("kept.")),
-    h.p.class("text-[13px] text-muted-foreground")
-      .children("Synced across web and iPhone. Click any quote to jump straight to that moment."),
-  )
+  h.header.children(h.h1.class(cx(SERIF, "text-[28px] leading-tight")).children("Notebook"))
 
 const markdownActions = <M>(
   markdown: string,

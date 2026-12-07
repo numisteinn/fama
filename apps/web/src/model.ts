@@ -1,5 +1,6 @@
 import {
-  AuthConfig, ClaimPronunciation, Document, Episode, EpisodeId, type JobState, PronunciationRule, Voice, VoiceRef,
+  AuthConfig, Bookmark, BookmarkId, ClaimPronunciation, Document, Episode, EpisodeId, type JobState, PronunciationRule,
+  Voice, VoiceRef,
 } from "@fama/contracts"
 import { UiSchema } from "@effect/ui"
 import { Option, Schema } from "effect"
@@ -7,6 +8,7 @@ import { ApiFailure, Connection } from "~/core/api"
 import { BatchFile, hasAttached } from "~/core/batch"
 import { EpisodeBookmarks } from "~/core/bookmarks"
 import { LibraryQuery } from "~/core/libraryFilter"
+import { NotebookFilter } from "~/core/notebookExport"
 import { QueueState } from "~/core/queueState"
 import { LibraryEdit } from "~/core/libraryOrganizeState"
 import { Theme } from "~/core/theme"
@@ -123,6 +125,25 @@ export const AppModel = Schema.Struct({
   bookmarkEpisodes: Schema.Record(Schema.String, EpisodeBookmarks),
   bookmarkFetches: Schema.Number,
   bookmarkPanelEpisodeId: Schema.NullOr(EpisodeId),
+
+  notebook: Schema.Struct({
+    items: Schema.NullOr(Schema.Array(Bookmark)),
+    fetchRequest: Schema.NullOr(Schema.Number),
+    error: Schema.NullOr(Schema.String),
+    filter: NotebookFilter,
+    search: Schema.String,
+    copiedMarkdown: Schema.Boolean,
+    pendingDeletes: Schema.Array(BookmarkId),
+  }),
+
+  feed: Schema.Struct({
+    url: Schema.NullOr(Schema.Redacted(Schema.String)),
+    isLoading: Schema.Boolean,
+    isRotating: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    feedCopied: Schema.Boolean,
+    connectCopied: Schema.Boolean,
+  }),
 
   ...PlaybackState.fields,
   rate: Schema.Number,

@@ -31,7 +31,7 @@ export const makeVoicePreview = (createAudio = () => new Audio()) => {
   return { play, stop }
 }
 
-class VoicePreviewAudio extends Context.Service<VoicePreviewAudio, ReturnType<typeof makeVoicePreview>>()(
+export class VoicePreviewAudio extends Context.Service<VoicePreviewAudio, ReturnType<typeof makeVoicePreview>>()(
   "fama/web/VoicePreviewAudio",
 ) {
   static readonly layer = Layer.effect(

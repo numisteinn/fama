@@ -170,6 +170,18 @@ const bookmarkSubscription = (model: AppModel, loaded: ReturnType<typeof current
   )
 }
 
+/** The Reader opens: it needs the Pronunciation rules, so Read-along marks the words they change. */
+const readerPronunciationSubscription = (model: AppModel) =>
+  Option.isSome(model.maybeReaderEpisodeId) &&
+  model.pronunciations.rules === null &&
+  model.pronunciations.error === null &&
+  !model.pronunciations.pending &&
+  Subscription.make(
+    "app/readerPronunciations",
+    model.connectionGeneration,
+    () => Stream.make(AppMessage.RequestedFetchPronunciations()),
+  )
+
 export const appSubscriptions = ({
   model,
 }: {
@@ -313,6 +325,7 @@ export const appSubscriptions = ({
 
     ...keyboardSubscriptions(model, loaded),
     bookmarkSubscription(model, loaded),
+    readerPronunciationSubscription(model),
 
     /** Paints the chosen theme onto the document root. */
     typeof document !== "undefined" &&

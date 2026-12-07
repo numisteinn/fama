@@ -8,7 +8,7 @@ import { formatClock } from "~/lib/format"
 import { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes } from "~/model"
 import { visiblePaletteItems } from "~/paletteUpdate"
-import { buttonClass, cardClass } from "~/ui/button"
+import { buttonClass } from "~/ui/button"
 import * as NavIcon from "~/ui/navIcons"
 import { CommandPalette } from "~/view/commandPalette"
 import { UpNextButton } from "~/view/playerBar"
@@ -127,84 +127,6 @@ export const appTopBar = (
         settingsDialog(h, model),
       ),
     )
-
-const quantity = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
-
-const heading = (h: Html.H<AppMessage>, text: string) =>
-  h.h1.class("font-serif text-2xl font-medium tracking-[-0.015em] text-foreground").children(text)
-
-const backHome = (h: Html.H<AppMessage>) =>
-  h.button
-    .attrs({ type: "button" })
-    .on("click", AppMessage.ClickedNavigate({ destination: "Home" }))
-    .class(buttonClass({ variant: "outline", size: "sm" }, "self-start"))
-    .children("Back to Home")
-
-const notebookView = (h: Html.H<AppMessage>, model: AppModel) =>
-  h.section.class(cardClass("p-6 flex flex-col gap-4")).children(
-    heading(h, "Notebook"),
-    h.p.class("text-sm text-muted-foreground").children(quantity(bookmarkTotal(model), "bookmark", "bookmarks")),
-    Option.isSome(current(model)) &&
-      h.button
-        .attrs({ type: "button" })
-        .on("click", AppMessage.ToggledBookmarks())
-        .class(buttonClass({ variant: "outline", size: "sm" }, "self-start"))
-        .children("Open episode bookmarks"),
-    backHome(h),
-  )
-
-const voicesView = (h: Html.H<AppMessage>, model: AppModel) =>
-  h.section.class(cardClass("p-6 flex flex-col gap-4")).children(
-    heading(h, "Voice Lab"),
-    h.p.class("text-sm text-muted-foreground").children(
-      quantity(model.voices.length, "registered voice", "registered voices"),
-    ),
-    h.button
-      .attrs({ type: "button" })
-      .on("click", AppMessage.RequestedOpenPronunciations())
-      .class(buttonClass({ variant: "outline", size: "sm" }, "self-start"))
-      .children("Pronunciation dictionary"),
-    backHome(h),
-  )
-
-const themeChoice = (h: Html.H<AppMessage>, model: AppModel, theme: "dark" | "light", label: string) =>
-  h.button
-    .attrs({ type: "button", "aria-pressed": String(model.theme === theme) })
-    .on("click", AppMessage.SelectedTheme({ theme }))
-    .class(buttonClass({ variant: model.theme === theme ? "outline" : "ghost", size: "sm" }))
-    .children(label)
-
-const settingsView = (h: Html.H<AppMessage>, model: AppModel) =>
-  h.section.class(cardClass("p-6 flex flex-col gap-4")).children(
-    heading(h, "Feed, Devices & Settings"),
-    h.div.class("flex flex-wrap items-center gap-2").children(
-      themeChoice(h, model, "dark", "Dark Obsidian"),
-      themeChoice(h, model, "light", "Cream Light"),
-    ),
-    h.div.class("flex flex-col gap-2").children(
-      h.button
-        .attrs({ type: "button" })
-        .on("click", AppMessage.RequestedOpenSettings())
-        .class(buttonClass({ variant: "outline", size: "sm" }, "self-start"))
-        .children("Open connection & feed settings"),
-      h.button
-        .attrs({ type: "button" })
-        .on("click", AppMessage.RequestedOpenPronunciations())
-        .class(buttonClass({ variant: "outline", size: "sm" }, "self-start"))
-        .children("Pronunciation dictionary"),
-    ),
-    backHome(h),
-  )
-
-/** The screens that hold no child component yet: Notebook, Voice Lab and Feed & Settings. */
-export const placeholderScreen = (
-  h: Html.H<AppMessage>,
-  model: AppModel,
-  kind: "Notebook" | "Voices" | "Settings",
-) => {
-  if (kind === "Notebook") return notebookView(h, model)
-  return kind === "Voices" ? voicesView(h, model) : settingsView(h, model)
-}
 
 /** The dialogs over the shell: the player's, Up Next, and the ⌘K palette. */
 export const appOverlays = (h: Html.H<AppMessage>, model: AppModel, queueIds: ReturnType<typeof queuedIds>) => [

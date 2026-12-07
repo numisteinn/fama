@@ -13,14 +13,19 @@ import {
 import { queuedIds } from "~/core/queueState"
 import { Theme, persistTheme, readTheme, toggleTheme } from "~/core/theme"
 import { hasText } from "~/core/timeline"
+import {
+  bookmarkHandlers,
+  ensurePronunciations,
+  fetchAllBookmarks,
+  openSettingsScreen,
+  queueHandlers,
+} from "~/featureHandlers"
 import type { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes } from "~/model"
 import { Player } from "~/playback/player"
 import { runPlayer } from "~/playerGlue"
-import { bookmarkHandlers } from "~/bookmarkUpdate"
-import { queueHandlers } from "~/queueUpdate"
 import { openReview } from "~/screenUpdate"
-import type { StepReturn } from "~/transition"
+import { combine, type StepReturn } from "~/transition"
 
 /** Remembers the chosen theme for the next load and paints it now. */
 export const PersistTheme = Command.make(
@@ -115,9 +120,8 @@ const goReadAlong = (model: AppModel): StepReturn =>
         : { model },
   })
 
-const goNotebook = (model: AppModel): StepReturn => ({
-  model: { ...model, screen: Screen.Notebook(), maybeReaderEpisodeId: Option.none() },
-})
+const goNotebook = (model: AppModel): StepReturn =>
+  fetchAllBookmarks({ ...model, screen: Screen.Notebook(), maybeReaderEpisodeId: Option.none() })
 
 const goReview = (model: AppModel): StepReturn => {
   if (model.screen._tag === "Review") return { model: { ...model, maybeReaderEpisodeId: Option.none() } }
@@ -127,17 +131,19 @@ const goReview = (model: AppModel): StepReturn => {
     : openReview(episode.id)(model)
 }
 
-const goVoices = (model: AppModel): StepReturn => ({
-  model: { ...model, screen: Screen.Voices(), maybeReaderEpisodeId: Option.none() },
-  commands:
-    model.voices.length === 0
-      ? [FetchVoices.make({ connection: model.connection, generation: model.connectionGeneration })]
-      : [],
-})
+const goVoices = (model: AppModel): StepReturn =>
+  combine({ ...model, screen: Screen.Voices(), maybeReaderEpisodeId: Option.none() }, [
+    ensurePronunciations,
+    (stepModel) => ({
+      model: stepModel,
+      commands:
+        stepModel.voices.length === 0
+          ? [FetchVoices.make({ connection: stepModel.connection, generation: stepModel.connectionGeneration })]
+          : [],
+    }),
+  ])
 
-const goSettings = (model: AppModel): StepReturn => ({
-  model: { ...model, screen: Screen.Settings(), maybeReaderEpisodeId: Option.none() },
-})
+const goSettings = (model: AppModel): StepReturn => openSettingsScreen(model)
 
 const destinations: { readonly [Destination in NavDestination]: (model: AppModel) => StepReturn } = {
   Home: goHome,

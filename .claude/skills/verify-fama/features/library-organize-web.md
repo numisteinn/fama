@@ -31,3 +31,7 @@ Inbox shows Episodes that still need work or listening. Search finds an Episode 
 - Search filters the selected status. A title can be in Archived even when Inbox shows no matches.
 - Mark actions are available once the job has ended and has audio. Reaching the end of the available Chapters of a Running Episode keeps it in Inbox.
 - The end margin is three seconds. Position zero stays unplayed, even for a very short Episode.
+
+## Home Shelf and List
+
+Home starts in Shelf view. Files use standing book covers; links and text use square covers. Switch to List and back. Check search, all four status filters, sort, Episode actions, delete confirmation and Up Next in both views. With an unfinished Episode and a Queued, Running, Review or Failed Job, check Continue and Making now above the shelf. Search and smart shelves hide this band.

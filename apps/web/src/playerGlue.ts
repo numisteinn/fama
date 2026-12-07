@@ -1,3 +1,5 @@
+import type { Episode } from "@fama/contracts"
+import { Option } from "effect"
 import {
   PushProgress,
   ReadStoredProgress,
@@ -69,3 +71,35 @@ export const runPlayer = (model: AppModel, fn: (player: PlayerState) => PlayerRe
     commands: [...result.progress.map((effect) => progressCommand(effect, model.connection)), ...result.commands],
   }
 }
+
+/**
+ * Loads `episode` at `positionMs` on its timeline and asks for the Play (`wantsPlay`) or a Pause.
+ * `reconcileWithSleep`, which runs after every Message, loads the Chapter and moves the audio there.
+ */
+const placeEpisodeAt = (model: AppModel, episode: Episode, positionMs: number, wantsPlay: boolean): StepReturn => {
+  if (episode.chapters.length === 0 || model.libraryWrites[episode.id] === "progress") return { model }
+  return {
+    model: {
+      ...model,
+      endedChapterNaturally: false,
+      playIntents: model.playIntents + 1,
+      maybePendingPlay: Option.none(),
+      maybeScrubMs: Option.none(),
+      maybeListening: Option.some({
+        episodeId: episode.id,
+        wantsPlay,
+        isPlayDue: false,
+        maybeSeekMs: Option.some(positionMs),
+        maybeFollowedAt: Option.none(),
+      }),
+    },
+  }
+}
+
+/** Plays `episode` from `positionMs` of its timeline. */
+export const playEpisodeAt = (model: AppModel, episode: Episode, positionMs: number): StepReturn =>
+  placeEpisodeAt(model, episode, positionMs, true)
+
+/** Loads `episode` at `positionMs` of its timeline without playing it. */
+export const loadEpisodePausedAt = (model: AppModel, episode: Episode, positionMs: number): StepReturn =>
+  placeEpisodeAt(model, episode, positionMs, false)
