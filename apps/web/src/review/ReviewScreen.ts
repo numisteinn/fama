@@ -1,19 +1,18 @@
 import { Document, EpisodeId, Voice, VoiceRef } from "@fama/contracts"
 import { Command, Component, UiSchema } from "@effect/ui"
-import { Button, Checkbox, Collapsible } from "@effect/ui-kit"
+import { Button } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import { Cause, Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { DocumentQuery } from "~/core/queries"
 import {
-  type ReviewChapter,
   ReviewChapter as ReviewChapterSchema,
   detectRepeatedLines,
   removeRepeatedLine,
-  startButtonLabel,
 } from "~/review/model"
+import { reviewStudioView } from "~/review/reviewStudioView"
 import { VoiceSamples } from "~/review/VoiceSamples"
-import { buttonClass, cx } from "~/ui/button"
+import { buttonClass } from "~/ui/button"
 import * as Icon from "~/ui/icon"
 
 // --- Editor sub-component (mounts once DocumentQuery succeeds) ---
@@ -88,9 +87,6 @@ const isEditorDirty = (loaded: Document, model: ReviewEditorModel): boolean =>
     const original = loaded.chapters[index]
     return !original || chapter.title !== original.title || chapter.text !== original.text
   })
-
-const editorKeptCount = (chapters: ReadonlyArray<ReviewChapter>): number =>
-  chapters.reduce((count, chapter) => (chapter.isKept ? count + 1 : count), 0)
 
 const toDocument = (model: ReviewEditorModel, onlyKept: boolean): Option.Option<Document> => {
   const source = onlyKept ? model.chapters.filter((chapter) => chapter.isKept) : model.chapters
@@ -206,54 +202,13 @@ export const ReviewEditor = Html.component({
     },
   },
   view: (h, model) => {
-    const kept = editorKeptCount(model.chapters)
-    const total = model.chapters.length
     const loaded = effectiveLoaded(h.props, model)
     const dirty = isEditorDirty(loaded, model)
-    const isSaving = h.props.isSaving
-    const isStarting = h.props.isStarting
-    const isBusy = isSaving || isStarting
     const isSaved = !dirty && Option.isSome(h.props.maybeSavedDocument)
-    const saveLabel = isSaving ? "Saving…" : isSaved ? "Saved" : "Save"
-    const maybeError = h.props.maybeActionError
 
-    return h.section.class("mt-2 flex flex-col gap-4").children(
-      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-        Button(h, { onPress: ReviewEditorMessage.ClickedBack() })
-          .class(buttonClass({ size: "sm" }, "-ml-2"))
-          .children(Icon.arrowLeft(h), "Back"),
-        h.div.class("flex items-center gap-2").children(
-          Button(h, {
-            props: { disabled: !dirty || isBusy },
-            onPress: ReviewEditorMessage.ClickedSave(),
-          })
-            .class(buttonClass({ variant: "outline", size: "sm" }))
-            .children(saveLabel),
-          Button(h, {
-            props: { disabled: kept === 0 || isBusy },
-            onPress: ReviewEditorMessage.ClickedStart(),
-          })
-            .class(buttonClass({ variant: "primary", size: "sm" }, "tabular-nums"))
-            .children(
-              isStarting && Icon.loaderCircle(h, "animate-spin"),
-              startButtonLabel(kept, total, isStarting),
-            ),
-        ),
-      ),
-      Option.match(maybeError, {
-        onNone: () => null,
-        onSome: (message) =>
-          h.p.attr("role", "alert").class("text-[13px] text-destructive").children(message),
-      }),
-      h.input
-        .attrs({ type: "text", "aria-label": "Title" })
-        .value(model.title)
-        .disabled(isBusy)
-        .on("input", ({ value }) => ReviewEditorMessage.UpdatedTitle({ value }))
-        .class(
-          "-mx-2 w-[calc(100%+1rem)] rounded-lg border border-transparent bg-transparent px-2 py-1 text-2xl font-semibold leading-tight tracking-tight text-foreground outline-none hover:border-input focus:border-ring disabled:opacity-40",
-        ),
-      VoiceSamples(h, {
+    return reviewStudioView(h, {
+      model,
+      voicePanel: VoiceSamples(h, {
         props: {
           episodeId: h.props.episodeId,
           origin: h.props.origin,
@@ -262,7 +217,7 @@ export const ReviewEditor = Html.component({
           speed: h.props.speed,
           voices: h.props.voices,
           initialVoice: h.props.initialVoice,
-          isBusy,
+          isBusy: h.props.isSaving || h.props.isStarting,
           isSavingVoice: h.props.isSavingVoice,
           maybeVoiceError: h.props.maybeVoiceError,
           isMainPlaying: h.props.isMainPlaying,
@@ -274,122 +229,22 @@ export const ReviewEditor = Html.component({
           RequestedPauseMainPlayback: () => ReviewEditorMessage.RequestedPauseMain(),
         },
       }),
-      model.repeatedLines.length > 0 &&
-        h.div.class("flex flex-wrap items-center gap-2").children(
-          ...model.repeatedLines.map((line) =>
-            Button(h, {
-              props: { disabled: isBusy },
-              onPress: ReviewEditorMessage.ClickedRemoveRepeatedLine({ line }),
-            })
-              .key(line)
-              .attrs({ "aria-label": `Remove "${line}"`, title: `Remove "${line}"` })
-              .class(buttonClass({ variant: "outline", size: "sm" }, "max-w-full"))
-              .children(Icon.x(h, "size-3.5"), h.span.class("truncate").children(`Remove "${line}"`)),
-          ),
-        ),
-      h.ul
-        .class("flex flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface")
-        .children(
-          ...model.chapters.map((chapter) => {
-            const isExpanded = Option.contains(model.maybeExpandedIndex, chapter.index)
-            return h.li.key(String(chapter.index)).class("flex flex-col").children(
-              Collapsible(h, {
-                key: `chapter-${chapter.index}`,
-                props: { open: isExpanded },
-                onEmit: {
-                  Toggled: ({ open }) =>
-                    ReviewEditorMessage.ToggledChapterPanel({ index: chapter.index, open }),
-                  Settled: () => undefined,
-                },
-                view: (collapsible) =>
-                  h.div.class("flex flex-col").children(
-                    h.div.class("flex min-h-12 items-center gap-3 px-3 py-2").children(
-                      Checkbox(h, {
-                        key: `keep-${chapter.index}`,
-                        props: { checked: chapter.isKept, disabled: isBusy },
-                        onEmit: {
-                          Toggled: ({ checked }) =>
-                            ReviewEditorMessage.ToggledChapter({ index: chapter.index, kept: checked }),
-                        },
-                        view: (checkbox) =>
-                          checkbox
-                            .root(
-                              h.button
-                                .attr("aria-label", `Keep ${chapter.title}`)
-                                .class(
-                                  cx(
-                                    "relative grid size-5 shrink-0 cursor-pointer place-items-center rounded-md border transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 pointer-coarse:after:absolute pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11",
-                                    chapter.isKept
-                                      ? "border-transparent bg-foreground text-background"
-                                      : "border-input bg-transparent text-transparent hover:border-foreground/40",
-                                  ),
-                                ),
-                            )
-                            .children(
-                              checkbox.indicator(h.span).children(Icon.check(h, "size-3.5 stroke-[2.5]")),
-                            ),
-                      }),
-                      collapsible
-                        .trigger(
-                          h.button
-                            .attr("aria-label", `${chapter.index + 1} ${chapter.title}`)
-                            .class(
-                              "flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            ),
-                        )
-                        .children(
-                          h.span.class("flex min-w-0 flex-1 items-baseline gap-2.5").children(
-                            h.span
-                              .class("w-6 shrink-0 text-right text-[13px] text-muted-foreground tabular-nums")
-                              .children(String(chapter.index + 1)),
-                            h.span
-                              .class(
-                                cx(
-                                  "min-w-0 flex-1 truncate text-[15px] leading-snug",
-                                  chapter.isKept ? "text-foreground" : "text-muted-foreground line-through",
-                                ),
-                              )
-                              .children(chapter.title),
-                          ),
-                          Icon.chevronDown(
-                            h,
-                            cx(
-                              "size-4 shrink-0 text-muted-foreground transition-transform duration-150",
-                              isExpanded && "rotate-180",
-                            ),
-                          ),
-                        ),
-                    ),
-                    collapsible.panel(
-                      h.div.class("flex flex-col gap-2.5 border-t border-border bg-background/40 px-3 py-3"),
-                    )?.children(
-                      h.input
-                        .attrs({ type: "text", "aria-label": "Chapter title" })
-                        .value(chapter.title)
-                        .disabled(isBusy)
-                        .on("input", ({ value }) =>
-                          ReviewEditorMessage.UpdatedChapterTitle({ index: chapter.index, value }),
-                        )
-                        .class(
-                          "h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm font-medium outline-none focus:border-ring disabled:opacity-40",
-                        ),
-                      h.textarea
-                        .attrs({ "aria-label": `Text of ${chapter.title}`, rows: "10" })
-                        .value(chapter.text)
-                        .disabled(isBusy)
-                        .on("input", ({ value }) =>
-                          ReviewEditorMessage.UpdatedChapterText({ index: chapter.index, value }),
-                        )
-                        .class(
-                          "min-h-48 max-h-[55vh] w-full resize-y rounded-lg border border-input bg-transparent px-3 py-2.5 text-[15px] leading-relaxed outline-none focus:border-ring disabled:opacity-40",
-                        ),
-                    ),
-                  ),
-              }),
-            )
-          }),
-        ),
-    )
+      speed: h.props.speed,
+      isSaving: h.props.isSaving,
+      isStarting: h.props.isStarting,
+      isDirty: dirty,
+      isSaved,
+      maybeError: h.props.maybeActionError,
+      onBack: ReviewEditorMessage.ClickedBack(),
+      onSave: ReviewEditorMessage.ClickedSave(),
+      onStart: ReviewEditorMessage.ClickedStart(),
+      onToggleChapter: (index, kept) => ReviewEditorMessage.ToggledChapter({ index, kept }),
+      onTogglePanel: (index, open) => ReviewEditorMessage.ToggledChapterPanel({ index, open }),
+      onUpdateTitle: (value) => ReviewEditorMessage.UpdatedTitle({ value }),
+      onUpdateChapterTitle: (index, value) => ReviewEditorMessage.UpdatedChapterTitle({ index, value }),
+      onUpdateChapterText: (index, value) => ReviewEditorMessage.UpdatedChapterText({ index, value }),
+      onRemoveRepeatedLine: (line) => ReviewEditorMessage.ClickedRemoveRepeatedLine({ line }),
+    })
   },
 })
 

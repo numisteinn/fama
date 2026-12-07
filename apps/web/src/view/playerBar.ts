@@ -72,9 +72,11 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
   }))
 
   return h.footer
-    .class("fixed inset-x-0 bottom-0 z-30 border-t border-border pb-[env(safe-area-inset-bottom)]")
+    .class(
+      "fixed inset-x-0 bottom-0 z-30 border-t border-border pb-[env(safe-area-inset-bottom)] sm:mx-3 sm:mb-3 sm:rounded-[18px] sm:border sm:border-transparent sm:pb-0 sm:shadow-[0_0_0_1px_light-dark(oklch(0_0_0/0.08),oklch(1_0_0/0.11)),0_14px_36px_light-dark(oklch(0_0_0/0.14),oklch(0_0_0/0.6))]",
+    )
     .children(
-      h.div.attr("aria-hidden", "true").class("absolute inset-0 -z-10 bg-background/90 backdrop-blur-xl"),
+      h.div.attr("aria-hidden", "true").class("absolute inset-0 -z-10 bg-surface/90 backdrop-blur-xl sm:rounded-[18px]"),
       props.bookmarkError !== null && !props.isBookmarksOpen &&
         h.p.attr("role", "alert").class("mx-auto max-w-5xl px-4 pt-2 text-sm text-destructive").children(props.bookmarkError),
       h.div
@@ -82,11 +84,19 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
           "mx-auto grid max-w-5xl grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(7rem,1fr)_minmax(0,28rem)_auto] sm:gap-x-4",
         )
         .children(
-          h.div.class("min-w-0").children(
-            h.div.class("truncate text-sm font-medium").children(episode.title),
-            episode.chapters.length > 1 &&
-              chapter &&
-              h.div.class("truncate text-[13px] text-muted-foreground").children(chapter.title),
+          h.div.class("flex min-w-0 items-center gap-3").children(
+            episode.coverUrl !== null &&
+              h.img
+                .attrs({ src: props.origin + episode.coverUrl, alt: "" })
+                .class(
+                  "hidden size-10 shrink-0 rounded-lg object-cover outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10 sm:block",
+                ),
+            h.div.class("min-w-0").children(
+              h.div.class("truncate text-sm font-medium").children(episode.title),
+              episode.chapters.length > 1 &&
+                chapter !== undefined &&
+                h.div.class("truncate text-[13px] text-muted-foreground").children(chapter.title),
+            ),
           ),
           h.div.class("contents sm:flex sm:flex-col sm:items-center sm:gap-1").children(
             transport(playback, props, h, emit),
@@ -250,7 +260,7 @@ const playButton = <M>(playback: PlayerBarPlayback, isPending: boolean, h: Html.
         ? Icon.loaderCircle(h, "animate-spin")
         : playback.isPlaying
           ? Icon.pause(h, "fill-current")
-          : Icon.play(h, "translate-x-px fill-current"),
+          : Icon.play(h, "translate-x-[1.5px] fill-current"),
     )
 
 const skipButtons = <M>(
@@ -292,6 +302,10 @@ const scrubber = <M>(
   const max = scrubMaxMs(episode.chapters)
   const value = Option.getOrElse(props.maybeScrubMs, () => (positionMs >= durationMs ? max : positionMs))
   const shownMs = Math.min(value, durationMs)
+  const totalChapters =
+    episode.job._tag === "Running" && episode.job.total > episode.chapters.length
+      ? episode.job.total
+      : undefined
   return h.div
     .class("col-span-2 flex w-full items-center gap-3 text-xs text-muted-foreground tabular-nums sm:col-span-1")
     .children(
@@ -311,7 +325,10 @@ const scrubber = <M>(
           .on("change", ({ value: next }) => emit(PlayerBarEvents.CommittedScrub({ value: next })))
           .class("scrubber")
           .style({ "--fill": `${(value / max) * 100}%` }),
-        ScrubberOverlay(h, { key: episode.id, props: { chapters: episode.chapters } }),
+        ScrubberOverlay(h, {
+          key: episode.id,
+          props: { chapters: episode.chapters, ...(totalChapters !== undefined ? { totalChapters } : {}) },
+        }),
       ),
       h.span.class("w-12").children(formatClock(durationMs)),
     )

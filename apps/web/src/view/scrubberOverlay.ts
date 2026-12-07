@@ -34,6 +34,12 @@ export const TrackPointer = Mount.makeStream(
     ),
 )
 
+/** How much of the track the chapters not ready yet take: the right stretch, hatched. */
+export const unreadyPercent = (readyCount: number, totalChapters: number | undefined): number => {
+  if (totalChapters === undefined || totalChapters <= readyCount || totalChapters <= 0) return 0
+  return Math.min(100, Math.max(0, ((totalChapters - readyCount) / totalChapters) * 100))
+}
+
 const tooltip = <M>(h: Html.H<M>, chapters: ReadonlyArray<Chapter>, fraction: number) => {
   const { timeMs, title } = scrubberHover(chapters, fraction)
   return h.div
@@ -54,25 +60,37 @@ const tooltip = <M>(h: Html.H<M>, chapters: ReadonlyArray<Chapter>, fraction: nu
 
 export const ScrubberOverlay = Html.component({
   name: "ScrubberOverlay",
-  props: Schema.Struct({ chapters: Schema.Array(Chapter) }),
+  props: Schema.Struct({ chapters: Schema.Array(Chapter), totalChapters: Schema.optionalKey(Schema.Number) }),
   model: hoverFraction,
   message: trackHover,
 }).make({
   init: () => null,
   update: ($, { fraction }) => $.set(fraction),
-  view: (h, fraction) =>
-    h.div
+  view: (h, fraction) => {
+    const percent = unreadyPercent(h.props.chapters.length, h.props.totalChapters)
+    return h.div
       .attr("aria-hidden", "true")
       // The native range thumb is 0.75rem wide. Its center travels between these insets.
       .class("pointer-events-none absolute inset-y-0 inset-x-1.5")
       .onMount(TrackPointer())
       .children(
-        ...chapterTickPercents(h.props.chapters).map((percent) =>
+        percent > 0
+          ? h.span
+              .attr("data-scrubber-unready", "")
+              .class("absolute right-0 top-1/2 h-1 -translate-y-1/2 rounded-r-full")
+              .style({
+                width: `${percent}%`,
+                backgroundImage:
+                  "repeating-linear-gradient(-55deg, light-dark(rgb(147 88 65 / 0.35), rgb(234 187 159 / 0.35)) 0 4px, transparent 4px 8px)",
+              })
+          : null,
+        ...chapterTickPercents(h.props.chapters).map((tickPercent) =>
           h.span
             .attr("data-chapter-tick", "")
             .class("absolute top-1/2 h-1 w-px -translate-x-1/2 -translate-y-1/2 bg-muted-foreground")
-            .style({ left: `${percent}%` }),
+            .style({ left: `${tickPercent}%` }),
         ),
         fraction === null ? null : tooltip(h, h.props.chapters, fraction),
-      ),
+      )
+  },
 })

@@ -1,16 +1,18 @@
-import { type Bookmark, type Chapter, type CreateBookmark, type Episode, type Segment, segmentIndexAt } from "@fama/contracts"
-import type { Component } from "@effect/ui"
+import { type Bookmark, type Chapter, type CreateBookmark, type Episode, type PronunciationRule, type Segment, segmentIndexAt } from "@fama/contracts"
+import type { Component, View } from "@effect/ui"
 import { Button } from "@effect/ui-kit"
-import { Html } from "@effect/ui/html"
+import type { Html } from "@effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { bookmarkHighlightIndex } from "~/core/bookmarks"
+import { bookmarkHighlightIndex, bookmarkQuote } from "~/core/bookmarks"
+import { matchedPronunciationRules } from "~/core/pronunciationMatch"
 import { type TimingQuery, publicMediaPath } from "~/core/queries"
-import { type ReaderFont, type ReaderPrefs, type ReaderSize, type ReaderTheme, readerTypography } from "~/reader/readerPrefs"
-import { type MatchRange, type SegmentMatch, nextMatchIndex, prevMatchIndex, searchMarkId, searchMatches } from "~/reader/readerSearch"
-import { bookmark } from "~/ui/bookmarkIcons"
+import { type ReaderPrefs, isFocusDim, readerTypography } from "~/reader/readerPrefs"
+import {
+  type ToolbarActions, readerLeftRail, readerRightRail, readerToolbar, renderSegmentChildren, segmentActionBar,
+} from "~/reader/readerRails"
+import { type SegmentMatch, searchMarkId, searchMatches } from "~/reader/readerSearch"
 import { buttonClass, cx } from "~/ui/button"
-import * as Icon from "~/ui/icon"
 
 export const Mark = Schema.Struct({ chapter: Schema.Number, segment: Schema.Number })
 export type Mark = typeof Mark.Type
@@ -57,6 +59,10 @@ export const currentMarkOf = (props: ReaderPosition, timings: Timings): Option.O
 export const segmentStartsKey = (props: ReaderPosition, timings: Timings): string =>
   segmentsForChapter(props.episode, props.chapter, timings)?.map((segment) => segment.startMs).join(",") ?? ""
 
+/** Every Segment text the timings hold, for the rules the right rail lists as active. */
+const loadedTexts = (byPath: ReadonlyMap<string, ReadonlyArray<Segment>>): ReadonlyArray<string> =>
+  Array.from(byPath.values()).flatMap((segments) => segments.map((segment) => segment.text))
+
 const keyOf = (text: string): string => text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")
 
 interface Paragraph {
@@ -98,9 +104,19 @@ const rolesOf = (episode: Episode, chapter: Chapter, list: ReadonlyArray<Paragra
   return result
 }
 
-export const ReaderSearchInput = Html.ref("ReaderSearch", "input")
-export const ReaderSearchToggle = Html.ref("ReaderSearchToggle", "button")
-export const READER_TOOLBAR_ID = "reader-toolbar"
+const TITLE_CLASS = "mb-1 text-[1.45em] font-semibold leading-tight text-foreground"
+const HEADING_CLASS = "mt-14 mb-5 text-[1.2em] font-semibold leading-snug text-foreground first:mt-0"
+const DIM_CLASS = "opacity-35 transition-opacity duration-200 hover:opacity-80"
+
+const blockStyle = (role: Role | undefined): { readonly tag: string; readonly className: string } => {
+  switch (role) {
+    case "Title": return { tag: "h1", className: TITLE_CLASS }
+    case "Heading": return { tag: "h2", className: HEADING_CLASS }
+    case "Author": return { tag: "p", className: "text-muted-foreground" }
+    case "Text":
+    case undefined: return { tag: "p", className: "mb-[1.1em]" }
+  }
+}
 
 type ReaderPresentation = {
   isFollowing: boolean
@@ -110,20 +126,17 @@ type ReaderPresentation = {
   isSettingsOpen: boolean
   prefs: ReaderPrefs
   selection: CreateBookmark | null
+  copiedSegmentId: string | null
 }
 
-type ReaderActions<M> = {
-  clickedSegment: (mark: Mark) => M
-  keyboardSegment: (mark: Mark) => M
-  clickedFollow: () => M
-  toggledSearch: () => M
-  changedSearch: (query: string) => M
-  clearedSearch: () => M
-  pickedSearchMatch: (id: string) => M
-  toggledSettings: () => M
-  changedPrefs: (changes: Partial<ReaderPrefs>) => M
-  keepHighlightSelection: () => M
-  saveHighlight: () => M
+type ReaderActions<M> = ToolbarActions<M> & {
+  readonly clickedSegment: (mark: Mark) => M
+  readonly keyboardSegment: (mark: Mark) => M
+  readonly clickedFollow: () => M
+  readonly selectChapter: (chapter: number) => M
+  readonly bookmarkSegment: (input: CreateBookmark) => M
+  readonly copySegment: (args: { readonly id: string; readonly text: string }) => M
+  readonly jumpBookmark: (positionMs: number) => M
 }
 
 // The same loaded Chapter is rendered again as the audio mark moves.
@@ -155,139 +168,14 @@ export const firstSearchMarkId = (episode: Episode, timings: Timings, query: str
 const searchMatchIds = (matches: ReadonlyArray<SegmentMatch>) => matches.flatMap(({ chapter, segment, ranges }) =>
   ranges.map(({ start }) => searchMarkId(chapter, segment, start)))
 
-const highlightedText = <M>(
-  h: Html.H<M>, text: string, mark: Mark, ranges: ReadonlyArray<MatchRange> | undefined, activeId: string | undefined,
-) => {
-  if (ranges === undefined) return [text]
-  let offset = 0
-  const children = ranges.flatMap(({ start, end }) => {
-    const id = searchMarkId(mark.chapter, mark.segment, start)
-    const markText = h.el("mark").attrs({ id, "data-active": String(id === activeId) }).children(text.slice(start, end))
-    const prefix = text.slice(offset, start)
-    offset = end
-    return [prefix, markText]
-  })
-  return [...children, text.slice(offset)]
-}
-
-const sizeOptions: ReadonlyArray<readonly [ReaderSize, string]> = [
-  ["sm", "S"], ["md", "M"], ["lg", "L"], ["xl", "XL"],
-]
-const fontOptions: ReadonlyArray<readonly [ReaderFont, string]> = [["sans", "Sans"], ["serif", "Serif"]]
-const themeOptions: ReadonlyArray<readonly [ReaderTheme, string]> = [
-  ["system", "System"], ["paper", "Paper"], ["sepia", "Sepia"], ["dark", "Dark"],
-]
-
-const settingsRow = <M, Value extends string>(
-  h: Html.H<M>, label: string, options: ReadonlyArray<readonly [Value, string]>, selected: Value, pick: (value: Value) => M,
-) =>
-  h.div.attrs({ role: "group", "aria-label": label }).class("flex flex-wrap items-center justify-between gap-1.5").children(
-    h.span.class("text-sm text-muted-foreground").children(label),
-    h.div.class("flex gap-0.5 rounded-lg bg-background p-0.5").children(...options.map(([value, text]) =>
-      h.button.key(value)
-        .attrs({ type: "button", "aria-pressed": String(value === selected) })
-        .class(buttonClass({ size: "sm" }, "px-2 aria-pressed:bg-accent aria-pressed:text-foreground"))
-        .on("click", pick(value))
-        .children(text),
-    )),
-  )
-
-const readerSettings = <M>(h: Html.H<M>, prefs: ReaderPrefs, changed: ReaderActions<M>["changedPrefs"]) =>
-  h.div.id("reader-settings").class(
-    "absolute right-0 top-full z-10 mt-1.5 grid w-[min(100%,21rem)] gap-2 rounded-xl border border-border bg-popover p-3 shadow-lg",
-  ).children(
-    settingsRow(h, "Font size", sizeOptions, prefs.size, (size) => changed({ size })),
-    settingsRow(h, "Typeface", fontOptions, prefs.font, (font) => changed({ font })),
-    settingsRow(h, "Theme", themeOptions, prefs.theme, (theme) => changed({ theme })),
-  )
-
-const searchField = <M>(
-  h: Html.H<M>, query: string, ids: ReadonlyArray<string>, activeIndex: number, actions: ReaderActions<M>,
-) => {
-  const previous = ids[prevMatchIndex(activeIndex, ids.length)]
-  const next = ids[nextMatchIndex(activeIndex, ids.length)]
-  const pick = (id: string | undefined) => (id === undefined ? undefined : actions.pickedSearchMatch(id))
-  return h.div.id("reader-search").class("flex min-w-0 flex-1 items-center gap-1").children(
-    h.div.class("relative flex min-w-0 flex-1 items-center").children(
-      h.input.ref(ReaderSearchInput)
-        .attrs({ type: "search", "aria-label": "Search transcript", placeholder: "Search transcript" })
-        .value(query)
-        .class(cx(
-          "h-9 w-full min-w-0 rounded-lg border border-input bg-background pl-2.5 text-base focus:border-ring sm:text-sm [&::-webkit-search-cancel-button]:hidden",
-          query.length > 0 ? "pr-9" : "pr-2.5",
-        ))
-        .on("input", ({ value }) => actions.changedSearch(value))
-        .on("keydown", ({ key, composing, shift }) => {
-          if (composing) return undefined
-          if (key === "Escape") return actions.toggledSearch()
-          return key === "Enter" ? pick(shift ? previous : next) : undefined
-        }, { preventDefault: true }),
-      query.length > 0 && h.div.class("absolute inset-y-0 right-0.5 flex items-center").children(
-        h.button.attrs({ type: "button", "aria-label": "Clear search", title: "Clear search" })
-          .class(buttonClass({ size: "icon-sm" }))
-          .on("click", actions.clearedSearch())
-          .children(Icon.x(h)),
-      ),
-    ),
-    h.span.attrs({ role: "status", "aria-atomic": "true" })
-      .class("shrink-0 whitespace-nowrap px-0.5 text-xs tabular-nums text-muted-foreground")
-      .children(ids.length === 0 ? "0 matches" : `${activeIndex + 1} / ${ids.length}`),
-    h.button.attrs({ type: "button", "aria-label": "Previous match", title: "Previous match" })
-      .disabled(previous === undefined)
-      .class(buttonClass({ size: "icon" }))
-      .on("click", () => pick(previous))
-      .children(Icon.chevronDown(h, "rotate-180")),
-    h.button.attrs({ type: "button", "aria-label": "Next match", title: "Next match" })
-      .disabled(next === undefined)
-      .class(buttonClass({ size: "icon" }))
-      .on("click", () => pick(next))
-      .children(Icon.chevronDown(h)),
-  )
-}
-
-const searchIcon = <M>(h: Html.H<M>) => h.el("svg").attrs({
-  xmlns: "http://www.w3.org/2000/svg", width: "16", height: "16", viewBox: "0 0 24 24",
-  fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true",
-}).children(
-  h.el("circle").attrs({ cx: "11", cy: "11", r: "7" }),
-  h.el("path").attr("d", "m20 20-4-4"),
-)
-
-const readerToolbar = <M>(
-  h: Html.H<M>, model: ReaderPresentation, search: { ids: ReadonlyArray<string>; activeIndex: number },
-  isSavingHighlight: boolean, actions: ReaderActions<M>,
-) =>
-  h.div.id(READER_TOOLBAR_ID).class("sticky top-0 z-20 flex min-w-0 items-center gap-1 border-b border-border bg-background py-1.5")
-    .children(
-      h.button.ref(ReaderSearchToggle)
-        .attrs({
-          type: "button", "aria-label": "Search transcript", title: "Search transcript",
-          "aria-expanded": String(model.isSearchOpen), "aria-controls": "reader-search",
-        })
-        .class(buttonClass({ size: "icon" }, "aria-expanded:bg-accent aria-expanded:text-foreground"))
-        .on("click", actions.toggledSearch())
-        .children(searchIcon(h)),
-      model.isSearchOpen && searchField(h, model.searchQuery, search.ids, search.activeIndex, actions),
-      model.selection !== null && h.button
-        .attrs({ type: "button", "aria-label": "Save highlight", title: "Save highlight" })
-        .class(buttonClass({ size: model.isSearchOpen ? "icon" : "sm", variant: "outline" }, "shrink-0"))
-        .disabled(isSavingHighlight)
-        .on("pointerdown", actions.keepHighlightSelection(), { preventDefault: true })
-        .on("click", actions.saveHighlight())
-        .children(model.isSearchOpen ? bookmark(h) : "Save highlight"),
-      h.button.attrs({
-        type: "button", "aria-label": "Reading settings", title: "Reading settings",
-        "aria-expanded": String(model.isSettingsOpen), "aria-controls": "reader-settings",
-      })
-        .class(buttonClass({ size: "icon" }, "ml-auto aria-expanded:bg-accent aria-expanded:text-foreground"))
-        .on("click", actions.toggledSettings())
-        .children("Aa"),
-      model.isSettingsOpen && readerSettings(h, model.prefs, actions.changedPrefs),
-    )
-
 export const readerView = <M>(
   h: Html.H<M>,
-  props: ReaderPosition & { bookmarks?: ReadonlyArray<Bookmark>; isSavingHighlight?: boolean },
+  props: ReaderPosition & {
+    origin: string
+    bookmarks?: ReadonlyArray<Bookmark>
+    isSavingHighlight?: boolean
+    pronunciationRules?: ReadonlyArray<PronunciationRule>
+  },
   timings: Timings,
   model: ReaderPresentation,
   actions: ReaderActions<M>,
@@ -302,6 +190,12 @@ export const readerView = <M>(
   const rangesBySegment = new Map(matches.map((match) => [segmentId(match), match.ranges]))
   const typography = readerTypography(model.prefs)
   const highlightsForChapter = bookmarkHighlightIndex(props.bookmarks ?? [])
+  const isFocus = isFocusDim(model.prefs)
+  const hasMark = Option.isSome(maybeMark)
+  const rules = props.pronunciationRules
+  const activeRules = rules !== undefined && rules.length > 0
+    ? matchedPronunciationRules(loadedTexts(byPath), episode.language, rules)
+    : []
 
   const segmentSpans = (paragraph: Paragraph, chapterIndex: number, isHighlighted: (offsetMs: number) => boolean) =>
     paragraph.segments.flatMap(({ index, segment }, position) => {
@@ -338,68 +232,128 @@ export const readerView = <M>(
               : undefined,
           { preventDefault: true },
         )
-        .children(...highlightedText(h, segment.text, mark, rangesBySegment.get(id), activeId))
+        .children(...renderSegmentChildren(h, {
+          text: segment.text,
+          mark,
+          searchRanges: rangesBySegment.get(id),
+          activeSearchId: activeId,
+          episodeLanguage: episode.language,
+          pronunciationRules: rules,
+        }))
       return position === 0 ? [element] : [" ", element]
     })
+
+  const actionBarOf = (chapter: Chapter, paragraph: Paragraph) => {
+    if (Option.isNone(maybeMark) || maybeMark.value.chapter !== chapter.index) return undefined
+    const activeEntry = paragraph.segments.find(({ index }) => index === maybeMark.value.segment)
+    if (activeEntry === undefined) return undefined
+    const mark = { chapter: chapter.index, segment: activeEntry.index }
+    const text = activeEntry.segment.text
+    return segmentActionBar(h, {
+      mark,
+      segmentText: text,
+      isSavingHighlight: props.isSavingHighlight === true,
+      isCopied: model.copiedSegmentId === segmentId(mark),
+      onBookmark: actions.bookmarkSegment({
+        chapterIndex: chapter.index,
+        offsetMs: activeEntry.segment.startMs,
+        endOffsetMs: activeEntry.segment.endMs,
+        quote: bookmarkQuote(text),
+      }),
+      onCopy: actions.copySegment({ id: segmentId(mark), text }),
+    })
+  }
 
   const chapterContent = (chapter: Chapter) => {
     const segments = segmentsOf(chapter, byPath)
     if (!segments) return []
     const list = paragraphs(segments)
     const listRoles = rolesOf(episode, chapter, list)
-    const headingClass = "mt-14 mb-5 text-[1.2em] font-semibold leading-snug text-foreground first:mt-0"
-    const titleClass = "mb-1 text-[1.45em] font-semibold leading-tight text-foreground"
     const isHighlighted = highlightsForChapter(chapter.index)
+    const isActiveBlock = (paragraph: Paragraph) =>
+      Option.exists(maybeMark, (current) =>
+        paragraph.segments.some(({ index }) => isSameMark({ chapter: chapter.index, segment: index }, current)))
+    const activeBlock = list.findIndex(isActiveBlock)
     const blocks = list.map((paragraph, index) => {
-      const spans = segmentSpans(paragraph, chapter.index, isHighlighted)
-      switch (listRoles[index]) {
-        case "Title":
-          return h.h1.class(titleClass).children(...spans)
-        case "Author":
-          return h.p.class("text-muted-foreground").children(...spans)
-        case "Heading":
-          return h.h2.class(headingClass).children(...spans)
-        case "Text":
-        case undefined: return h.p.class("mb-[1.1em]").children(...spans)
-      }
+      const style = blockStyle(listRoles[index])
+      const blockIsActive = index === activeBlock
+      const isDimmed = isFocus && hasMark && !blockIsActive
+      return h.el(style.tag)
+        .attrs({
+          class: cx(style.className, isDimmed && DIM_CLASS),
+          ...(isFocus && blockIsActive ? { "data-focus-active": "true" } : {}),
+          ...(isDimmed ? { "data-focus-dimmed": "true" } : {}),
+        })
+        .children(...segmentSpans(paragraph, chapter.index, isHighlighted))
     })
+    const withAction = (index: number, block: View.Input<M>) => {
+      const paragraph = index === activeBlock ? list[index] : undefined
+      const bar = paragraph === undefined ? undefined : actionBarOf(chapter, paragraph)
+      return bar === undefined ? [block] : [block, bar]
+    }
     const hasTitle = listRoles.includes("Title")
     const hasHeading = listRoles.includes("Heading")
     const firstBody = listRoles.findIndex((role) => role !== "Title" && role !== "Author")
     const prefixCount = firstBody === -1 ? blocks.length : firstBody
     const isFirst = chapter.index === 0
     return [
-      isFirst && !hasTitle && h.h1.class(titleClass).children(episode.title),
+      isFirst && !hasTitle && h.h1.class(TITLE_CLASS).children(episode.title),
       isFirst && !hasTitle && episode.author && h.p.class("text-muted-foreground").children(episode.author),
-      ...blocks.slice(0, prefixCount),
-      !hasHeading && episode.chapters.length > 1 && h.h2.class(headingClass).children(chapter.title),
-      ...blocks.slice(prefixCount),
+      ...blocks.slice(0, prefixCount).flatMap((block, index) => withAction(index, block)),
+      !hasHeading && episode.chapters.length > 1 && h.h2.class(HEADING_CLASS).children(chapter.title),
+      ...blocks.slice(prefixCount).flatMap((block, offset) => withAction(prefixCount + offset, block)),
     ]
   }
 
-  return h.div.children(
-    readerToolbar(h, model, { ids, activeIndex }, props.isSavingHighlight === true, actions),
-    h.article
-      .id("reader")
-      .attr("lang", episode.language ?? "")
-      .attrs(typography.attrs)
-      .class(cx("reader-article mt-3 rounded-xl px-3 py-4 leading-[1.7] text-foreground/85 sm:px-5", typography.className))
-      .children(
-        ...episode.chapters.map((chapter) =>
-          h.section.key(`${episode.id}-${chapter.index}`).children(...chapterContent(chapter)),
-        ),
-      ),
-    !model.isFollowing &&
-      Option.isSome(maybeMark) &&
-      h.div.class("pointer-events-none fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-40 flex justify-center sm:bottom-[calc(6rem+env(safe-area-inset-bottom))]").children(
-        Button(h, { onPress: actions.clickedFollow() })
-          .class(
-            buttonClass(
-              { variant: "outline", size: "sm" },
-              "pointer-events-auto rounded-full bg-popover! shadow-[0_8px_24px_rgb(0_0_0/0.35)] hover:bg-popover!",
+  return h.div
+    .class("grid grid-cols-1 items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_248px]")
+    .children(
+      readerLeftRail(h, {
+        episode,
+        origin: props.origin,
+        activeChapter: props.chapter,
+        onSelectChapter: actions.selectChapter,
+      }),
+      h.div.class("flex min-w-0 flex-col").children(
+        readerToolbar(h, {
+          isSearchOpen: model.isSearchOpen,
+          searchQuery: model.searchQuery,
+          searchIds: ids,
+          activeSearchIndex: activeIndex,
+          hasSelection: model.selection !== null,
+          isSettingsOpen: model.isSettingsOpen,
+          prefs: model.prefs,
+          isSavingHighlight: props.isSavingHighlight === true,
+          actions,
+        }),
+        h.article
+          .id("reader")
+          .attr("lang", episode.language ?? "")
+          .attrs(typography.attrs)
+          .class(cx("reader-article mt-3 rounded-xl px-3 py-4 leading-[1.7] text-foreground/85 sm:px-5", typography.className))
+          .children(
+            ...episode.chapters.map((chapter) =>
+              h.section.key(`${episode.id}-${chapter.index}`).children(...chapterContent(chapter)),
             ),
-          )
-          .children("Current sentence"),
+          ),
+        !model.isFollowing &&
+          Option.isSome(maybeMark) &&
+          h.div.class("pointer-events-none fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom))] z-40 flex justify-center sm:bottom-[calc(6rem+env(safe-area-inset-bottom))]").children(
+            Button(h, { onPress: actions.clickedFollow() })
+              .class(
+                buttonClass(
+                  { variant: "outline", size: "sm" },
+                  "pointer-events-auto rounded-full bg-popover! shadow-[0_8px_24px_rgb(0_0_0/0.35)] hover:bg-popover!",
+                ),
+              )
+              .children("Current sentence"),
+          ),
       ),
-  )
+      readerRightRail(h, {
+        episode,
+        bookmarks: props.bookmarks ?? [],
+        activeRules,
+        onJumpBookmark: actions.jumpBookmark,
+      }),
+    )
 }
