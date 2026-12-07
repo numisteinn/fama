@@ -67,8 +67,12 @@
                 "apps/web/src/App.ts",
                 "apps/web/src/update.ts",
                 "apps/web/src/screenUpdate.ts",
+                "apps/web/src/model.ts",
+                "apps/web/src/message.ts",
+                "apps/web/src/fixture.ts",
                 "apps/web/src/command.ts",
                 "apps/web/src/subscription.ts",
+                "apps/web/src/components/**",
                 "apps/web/src/review/**",
                 "apps/web/src/reader/**",
                 "apps/web/src/narrate-again/**"

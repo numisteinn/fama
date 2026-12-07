@@ -526,7 +526,7 @@ export const VoiceSamplesNoDeps = Html.component({
               h.div
                 .attr("aria-label", "Voice")
                 .class(
-                  "flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-2xl border border-border bg-surface",
+                  "flex max-h-72 flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface",
                 ),
             )
             .children(

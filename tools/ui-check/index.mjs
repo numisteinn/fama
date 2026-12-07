@@ -32,8 +32,8 @@ for (const file of files) {
     })
   }
 
-  // 2. Hardcoded hex colors in icon primitives (apps/web/src/ui/icon*.ts, drawIcon.ts, bookmarkIcons.ts)
-  if (/apps\/web\/src\/ui\/(drawIcon|icon|bookmarkIcons).*\.ts$/.test(rel)) {
+  // 2. Hardcoded hex colors in icon primitives (must use currentColor)
+  if (/apps\/web\/src\/ui\/.*(drawIcon|icon|Icons).*\.ts$/.test(rel) && !rel.endsWith('coverArt.ts')) {
     const hexMatch = text.match(/(fill|stroke)\s*[:=]\s*["']#[0-9a-fA-F]{3,8}["']/)
     if (hexMatch) {
       violations.push(`${rel}: hardcoded icon color (${hexMatch[0]}); icons must use currentColor`)
@@ -48,10 +48,14 @@ for (const file of files) {
     }
   }
 
-  // 4. Scrollable dialogs/drawers/palettes must contain scroll (overscroll-contain)
-  if (file.endsWith('.ts') && !file.endsWith('.test.ts') && /Dialog|Drawer|Palette|Panel/.test(rel)) {
+  // 4. Scrollable view/screen/overlay containers must contain scroll (overscroll-contain)
+  if (
+    file.endsWith('.ts') &&
+    !file.endsWith('.test.ts') &&
+    /^apps\/web\/src\/(view|components|reader|review|narrate-again)\//.test(rel)
+  ) {
     if (/\boverflow-y-auto\b|\boverflow-auto\b/.test(text) && !/\boverscroll-contain\b|\boverscroll-y-contain\b/.test(text)) {
-      violations.push(`${rel}: scrollable overlay uses overflow-auto/overflow-y-auto without overscroll-contain`)
+      violations.push(`${rel}: scrollable container uses overflow-auto/overflow-y-auto without overscroll-contain`)
     }
   }
 }
