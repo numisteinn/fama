@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -203,5 +203,49 @@ test('run() supports a relative cwd without duplicating it', () => {
         const rel = path.relative(process.cwd(), sub)
         const { status, stderr } = run(['--json'], { cwd: rel, capture: true })
         assert.equal(status, 0, stderr)
+    })
+})
+
+// Use the real project rules: passing today must not mean the rules accept a regression.
+for (const [ruleName, from, to] of [
+    ['web-core-is-independent', 'core/theme.ts', 'browser/theme.ts'],
+    ['web-view-is-presentational', 'view/notebookScreen.ts', 'feedCommands.ts'],
+    ['web-shell-view-does-not-import-updates', 'appShell.ts', 'paletteUpdate.ts'],
+    ['web-narrate-again-isolated', 'narrate-again/screen.ts', 'review/screen.ts'],
+    ['web-theme-is-pure', 'core/theme.ts', 'core/api.ts']
+]) {
+    test(`project rule ${ruleName} rejects ${from} -> ${to}`, () => {
+        withTempFixture(dir => {
+            const config = JSON.parse(readFileSync(path.join(repoRoot, 'arch.config.json'), 'utf8'))
+            const src = path.join(dir, 'apps/web/src')
+            for (const file of [from, to]) mkdirSync(path.dirname(path.join(src, file)), { recursive: true })
+            let target = path.relative(path.dirname(from), to).replace(/\.ts$/, '')
+            if (!target.startsWith('.')) target = './' + target
+            writeFileSync(path.join(src, from), `export { value } from '${target}'\n`)
+            writeFileSync(path.join(src, to), 'export const value = 1\n')
+            writeFileSync(path.join(dir, 'arch.config.json'), JSON.stringify({
+                projects: [{ name: 'web', kind: 'ts', source: 'apps/web/src' }],
+                rules: config.rules.filter(rule => rule.name === ruleName)
+            }))
+            const result = run(['--json'], { cwd: dir, capture: true })
+            assert.equal(result.status, 1, result.stderr)
+            assert.equal(JSON.parse(result.stdout).rules[0].violations.length, 1)
+        })
+    })
+}
+
+test('theme domain lint rejects browser globals', () => {
+    withTempFixture(dir => {
+        const src = path.join(dir, 'apps/web/src/core')
+        mkdirSync(src, { recursive: true })
+        const file = path.join(src, 'theme.ts')
+        writeFileSync(file, 'export const bad = globalThis.localStorage\n')
+        const configPath = path.join(dir, '.oxlintrc.json')
+        writeFileSync(configPath, readFileSync(path.join(repoRoot, '.oxlintrc.json'), 'utf8'))
+        const result = spawnSync(path.join(repoRoot, 'node_modules/.bin/oxlint'), [
+            '--config', configPath, file
+        ], { cwd: dir, encoding: 'utf8' })
+        assert.equal(result.status, 1, result.stdout + result.stderr)
+        assert.match(result.stdout + result.stderr, /no-restricted-globals/)
     })
 })

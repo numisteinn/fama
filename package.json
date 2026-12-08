@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev.ts",
     "typecheck": "pnpm -r typecheck && effect-tsgo tsc -p scripts",
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && node --test tools/arch-check/index.test.mjs",
     "dev:api": "pnpm --filter @fama/api dev",
     "smoke:api": "pnpm --filter @fama/api smoke",
     "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error",

@@ -31,6 +31,8 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 
 ## Features
 
+- [Phase 1 web shell](./web-shell.md) checks navigation, the command palette, smart shelves, themes, and the dedicated screens.
+
 - [Add a link](./add-link.md): paste a web article link on the web or the iPhone, and get a narrated episode with the real title, the detected language and the default voice.
 - [Add a file](./add-file.md): attach one or many PDF, EPUB, Markdown or text files, or drop a folder, and get one episode for each, with one chapter for each table-of-contents entry.
 - [Managed sign-in](./auth.md) checks disabled providers, Login link redemption and Client token logout through the API.

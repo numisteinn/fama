@@ -11,7 +11,7 @@ import { VoiceLab, VoiceLabEvents, VoiceLabComponent } from "~/components/VoiceL
 import { FetchFeed, InvalidateFeedQuery, RotateFeed } from "~/feedCommands"
 import { baseModel, defaultFlags, harbourDays, queuedArticle, withEpisodes } from "~/fixture"
 import { AppMessage } from "~/message"
-import { PersistTheme } from "~/paletteUpdate"
+import { PersistTheme } from "~/browser/theme"
 import { OpenFilePickerOnKey } from "~/view/addBar"
 import { FetchAuthConfig } from "~/authCommands"
 

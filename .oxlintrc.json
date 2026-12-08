@@ -47,6 +47,25 @@
   },
   "overrides": [
     {
+      "files": [
+        "apps/web/src/core/theme.ts"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "window",
+          "document",
+          "localStorage",
+          "sessionStorage",
+          "globalThis",
+          "self",
+          "navigator",
+          "location",
+          "fetch"
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
       "rules": {
         "max-lines": "off",

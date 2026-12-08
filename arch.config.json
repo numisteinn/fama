@@ -43,10 +43,11 @@
             ]
         },
         {
-            "name": "web-core-is-pure",
+            "name": "web-core-is-independent",
             "kind": "no-depend",
             "from": ["apps/web/src/core/**"],
             "to": [
+                "apps/web/src/browser/**",
                 "apps/web/src/view/**",
                 "apps/web/src/components/**",
                 "apps/web/src/reader/**",
@@ -64,6 +65,12 @@
             "kind": "no-depend",
             "from": ["apps/web/src/view/**"],
             "to": [
+                "apps/web/src/*Update.ts",
+                "apps/web/src/*Commands.ts",
+                "apps/web/src/browser/**",
+                "apps/web/src/core/featureApi.ts",
+                "apps/web/src/core/services.ts",
+                "apps/web/src/core/queries.ts",
                 "apps/web/src/App.ts",
                 "apps/web/src/update.ts",
                 "apps/web/src/screenUpdate.ts",
@@ -94,7 +101,19 @@
             "name": "web-narrate-again-isolated",
             "kind": "no-depend",
             "from": ["apps/web/src/narrate-again/**"],
-            "to": ["apps/web/src/reader/**"]
+            "to": ["apps/web/src/reader/**", "apps/web/src/review/**"]
+        },
+        {
+            "name": "web-shell-view-does-not-import-updates",
+            "kind": "no-depend",
+            "from": ["apps/web/src/appShell.ts", "apps/web/src/paletteItems.ts"],
+            "to": ["apps/web/src/*Update.ts", "apps/web/src/update.ts"]
+        },
+        {
+            "name": "web-theme-is-pure",
+            "kind": "no-depend",
+            "from": ["apps/web/src/core/theme.ts"],
+            "to": ["apps/**", "worker/**"]
         },
         {
             "name": "max-exports",

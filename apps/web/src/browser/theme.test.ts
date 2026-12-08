@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import {
   THEME_STORAGE_KEY,
-  applyTheme,
   parseTheme,
-  persistTheme,
-  readTheme,
-  systemTheme,
   toggleTheme,
 } from "~/core/theme"
+import { applyTheme, persistTheme, readTheme, systemTheme } from "~/browser/theme"
 
 const stubLightPreference = (matches: boolean) => {
   const matchMedia = vi.fn<(query: string) => { matches: boolean; media: string }>((query) => ({
