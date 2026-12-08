@@ -8,7 +8,7 @@ Home has the Source bar, Continue, Making now, and Shelf or List views. The side
 - Open the command palette with Command+K or Control+K. Search Episodes and actions. Use arrows and Enter; Escape closes it.
 - Change the global dark or light theme. The browser keeps the choice after reload. Blocked storage still allows the current theme to change.
 - Smart shelves select Icelandic Episodes, short Episodes, books and PDFs, or Archive. Home resets the shelf and status to Inbox.
-- The narrow layout uses a sidebar drawer. Selecting a destination closes the drawer and palette.
+- The desktop player starts after the sidebar so Feed & Settings stays clickable during playback. The narrow layout uses a sidebar drawer. Selecting a destination closes the drawer and palette.
 - Read-along can cover Review without losing unsaved edits. Narrate again closes when opening Read-along.
 
 ## How to get to it (user POV)

@@ -73,7 +73,7 @@ export const PlayerBar = <M>(props: PlayerBarProps, h: Html.H<M>, emit: (e: Play
 
   return h.footer
     .class(
-      "fixed inset-x-0 bottom-0 z-30 border-t border-border pb-[env(safe-area-inset-bottom)] sm:mx-3 sm:mb-3 sm:rounded-[18px] sm:border sm:border-transparent sm:pb-0 sm:shadow-[0_0_0_1px_light-dark(oklch(0_0_0/0.08),oklch(1_0_0/0.11)),0_14px_36px_light-dark(oklch(0_0_0/0.14),oklch(0_0_0/0.6))]",
+      "fixed inset-x-0 bottom-0 z-30 lg:left-sidebar border-t border-border pb-[env(safe-area-inset-bottom)] sm:mx-3 sm:mb-3 sm:rounded-[18px] sm:border sm:border-transparent sm:pb-0 sm:shadow-[0_0_0_1px_light-dark(oklch(0_0_0/0.08),oklch(1_0_0/0.11)),0_14px_36px_light-dark(oklch(0_0_0/0.14),oklch(0_0_0/0.6))]",
     )
     .children(
       h.div.attr("aria-hidden", "true").class("absolute inset-0 -z-10 bg-surface/90 backdrop-blur-xl sm:rounded-[18px]"),

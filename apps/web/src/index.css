@@ -3,6 +3,7 @@
 @import "@fontsource-variable/fraunces";
 
 @theme {
+  --spacing-sidebar: 244px;
   --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Fraunces Variable", Georgia, "Iowan Old Style", serif;
   --color-background: var(--background);

@@ -127,6 +127,7 @@ describe("the floating player dock", () => {
           const play = yield* playFor(playerProps())
           const footer = attrs(play.root.get(Locator.tag("footer")))
           expect(footer.class).toContain("fixed inset-x-0 bottom-0")
+          expect(footer.class).toContain("lg:left-sidebar")
           expect(footer.class).toContain("sm:mx-3")
           expect(footer.class).toContain("sm:mb-3")
           expect(footer.class).toContain("sm:rounded-[18px]")

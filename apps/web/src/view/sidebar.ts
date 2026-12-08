@@ -243,7 +243,7 @@ export const Sidebar = <M>(h: Html.H<M>, props: SidebarProps, actions: SidebarAc
   h.aside
     .attrs({ "aria-label": "Primary navigation" })
     .class(
-      "hidden lg:flex lg:sticky lg:top-0 lg:h-dvh lg:w-[244px] lg:shrink-0 lg:flex-col gap-4 overflow-y-auto overscroll-contain border-r border-border bg-rail px-3 py-4",
+      "hidden lg:flex lg:sticky lg:top-0 lg:h-dvh lg:w-sidebar lg:shrink-0 lg:flex-col gap-4 overflow-y-auto overscroll-contain border-r border-border bg-rail px-3 py-4",
     )
     .children(...sidebarContent(h, props, actions, false)),
   props.isMobileOpen &&
