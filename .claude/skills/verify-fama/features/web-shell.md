@@ -8,7 +8,7 @@ Home has the Source bar, Continue, Making now, and Shelf or List views. The side
 - Open the command palette with Command+K or Control+K. Search Episodes and actions. Use arrows and Enter; Escape closes it.
 - Change the global dark or light theme. The browser keeps the choice after reload. Blocked storage still allows the current theme to change.
 - Smart shelves select Icelandic Episodes, short Episodes, books and PDFs, or Archive. Home resets the shelf and status to Inbox.
-- The desktop player starts after the sidebar so Feed & Settings stays clickable during playback. The narrow layout uses a sidebar drawer. Selecting a destination closes the drawer and palette.
+- Theme controls stack below their label on narrow screens and keep each choice on one line. The desktop player starts after the sidebar so Feed & Settings stays clickable during playback. The narrow layout uses a sidebar drawer. Selecting a destination closes the drawer and palette.
 - Read-along can cover Review without losing unsaved edits. Narrate again closes when opening Read-along.
 
 ## How to get to it (user POV)
@@ -18,7 +18,7 @@ Open the local web app. Add a link or file in Home. Use the sidebar or press Com
 ## Driving it with preview tools and agent-device
 
 1. Start the verifier and run doctor. Open a fresh preview tab and save the development Client token. Save the empty Home screen.
-2. Add article.html through the Source bar. Wait for Ready. Check generated cover, Shelf/List, and title search. Add harbour-days.epub with Review enabled. Open Review Studio and confirm the Chapter editor.
+2. Add article.html through the Source bar. Wait for Ready. Check generated cover, Shelf/List, and title search. Type a full Chapter title such as EVENING one character at a time. The search input must keep focus when Continue and Making now disappear; clear search and check focus again. Add harbour-days.epub with Review enabled. Open Review Studio and confirm the Chapter editor.
 3. Play the Ready Episode and open Read-along. Save two player Position readings to prove the clock moves. Pause, save a Bookmark, and open Notebook. Compare it with GET /api/bookmarks and test its jump action.
 4. Open Voice Lab and Feed & Settings. Check the Voice list, Pronunciation dictionary, and the Feed URL. Do not rotate the token unless testing rotation.
 5. Open the command palette. Search Notebook, select it with Enter, and check the screen. Repeat Home from the palette. Test Escape and the empty result state.

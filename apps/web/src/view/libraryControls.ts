@@ -44,7 +44,7 @@ export const LibraryControls = <M>(
 ) => {
   const viewMode = query.viewMode ?? "shelf"
 
-  return h.div.class("mb-4 flex flex-col gap-2.5").children(
+  return h.div.key("library-controls").class("mb-4 flex flex-col gap-2.5").children(
     h.div.class("relative flex items-center").children(
       h.input
         .attrs({ type: "search", id: "library-search", "aria-label": "Search library", placeholder: "Search library" })

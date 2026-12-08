@@ -191,10 +191,9 @@ export const SettingsScreen = <M, R = never>(
 
   const appearanceCard = h.section.attr("aria-label", "Appearance & Library").class(CARD).children(
     cardTitle(h, "Appearance & Library"),
-    h.div.class("flex items-center justify-between gap-3 border-b border-border pb-3").children(
+    h.div.class("flex flex-col items-start justify-between gap-3 border-b border-border pb-3 sm:flex-row sm:items-center").children(
       h.div.class("flex flex-col").children(
         h.span.class("text-sm font-medium").children("Theme"),
-        h.span.class("text-xs text-muted-foreground").children("Dark Obsidian (default) or Warm Cream Paper"),
       ),
       h.div
         .attrs({ role: "group", "aria-label": "Theme" })
@@ -208,7 +207,7 @@ export const SettingsScreen = <M, R = never>(
               .on("click", emit(SettingsScreenEvents.PickedTheme({ theme: value })))
               .class(
                 cx(
-                  "h-7 rounded-lg px-2.5 text-[12.5px] font-medium",
+                  "h-7 whitespace-nowrap rounded-lg px-2.5 text-[12.5px] font-medium",
                   selected ? "bg-accent text-foreground" : "text-muted-foreground",
                 ),
               )
