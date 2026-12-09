@@ -1,5 +1,7 @@
 # Fama Wave 2 multi-PR plan
 
+> **Status: Completed and merged on `main`.** All 17 Wave 2 units (`W0` through `M3`) plus cross-PR integration fixes (`27a6847`) merged into `main`, followed by the Contour web redesign (`d3d9f7e`). See [phase1-web-verification.md](./phase1-web-verification.md) for the post-merge web verification log and [roadmap.md](../docs/roadmap.md) for remaining external-access follow-ups.
+
 ## What changes
 
 Wave 2 adds five capabilities on top of Wave 1 (`main` at `af970f8`):
