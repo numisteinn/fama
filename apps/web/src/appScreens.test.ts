@@ -8,7 +8,7 @@ import { AppComponent } from "~/App"
 import { FetchAllBookmarks, DeleteBookmark } from "~/bookmarkCommands"
 import { FetchEpisodes, RequestPronunciations, StoreSetting } from "~/command"
 import { VoiceLab, VoiceLabEvents, VoiceLabComponent } from "~/components/VoiceLab"
-import { FetchFeed, InvalidateFeedQuery, RotateFeed } from "~/feedCommands"
+import { CopyFeedText, FetchFeed, RotateFeed, WaitBeforeResetFeedCopied } from "~/feedCommands"
 import { baseModel, defaultFlags, harbourDays, queuedArticle, withEpisodes } from "~/fixture"
 import { AppMessage } from "~/message"
 import { PersistTheme } from "~/browser/theme"
@@ -55,21 +55,28 @@ it.effect("Voice Lab fetches rules and sends the chosen default to the App", () 
     .expect(HtmlLocator.role("heading", { name: "Heart" })).toExist()
 }))
 
-it.effect("Settings loads the Feed, changes theme, and rotates the Feed token", () => Effect.gen(function* () {
+it.effect("Feed & Settings copies the Feed URL, changes theme, and rotates the Feed token", () => Effect.gen(function* () {
   const s = yield* HtmlScene.make(AppComponent, defaultFlags())
+  const url = Redacted.make("https://test/feed/old/rss.xml")
   s.given({ ...withEpisodes(baseModel(), [harbourDays]), theme: "dark" })
     .expectMount(OpenFilePickerOnKey())
     .click(button("Feed & Settings"))
-    .resolve(FetchFeed, AppMessage.SucceededFetchFeed({ generation: 0, url: Redacted.make("https://test/feed/old/rss.xml") }))
+    .expect(button("Copy feed URL")).toBeDisabled()
+    .resolve(FetchFeed, AppMessage.SucceededFetchFeed({ generation: 0, url }))
     .resolve(FetchAuthConfig, AppMessage.GotAuthConfig({ origin: "", openId: 1, config: { email: false, apple: false } }))
-    .expect(Locator.text("https://test/feed/old/rss.xml")).toExist()
+    .expect(Locator.text(Redacted.value(url))).toExist()
+    .click(button("Copy feed URL"))
+    .expectExact(CopyFeedText.make({ target: "feed", text: url }))
+    .resolve(CopyFeedText, AppMessage.SucceededCopyFeedText({ target: "feed" }))
+    .expect(button("Copied feed URL")).toExist()
+    .resolve(WaitBeforeResetFeedCopied, AppMessage.CompletedResetFeedCopied({ target: "feed" }))
+    .expect(button("Copy feed URL")).toExist()
     .click(button("Cream Light"))
     .resolve(PersistTheme, Component.noop)
     .expect(button("Cream Light")).toHaveAttribute("aria-pressed", "true")
     .click(button("Rotate token"))
     .resolve(RotateFeed, AppMessage.SucceededRotateFeed({ generation: 0, url: Redacted.make("https://test/feed/new/rss.xml") }))
     .resolve(FetchEpisodes, AppMessage.SucceededFetchEpisodes({ generation: 0, request: 2, episodes: [harbourDays] }))
-    .resolve(InvalidateFeedQuery, Component.noop)
     .expect(Locator.text("https://test/feed/new/rss.xml")).toExist()
 }))
 

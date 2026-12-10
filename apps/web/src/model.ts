@@ -96,10 +96,8 @@ export const AppModel = Schema.Struct({
   authAction: Schema.NullOr(Schema.Literals(["email", "verify", "logout"])),
   authError: Schema.NullOr(Schema.String),
   emailSent: Schema.Boolean,
-  isSettingsOpen: Schema.Boolean,
   isShortcutsOpen: Schema.Boolean,
   pronunciations: Schema.Struct({
-    open: Schema.Boolean,
     rules: Schema.NullOr(Schema.Array(PronunciationRule)),
     search: Schema.String,
     draft: ClaimPronunciation,

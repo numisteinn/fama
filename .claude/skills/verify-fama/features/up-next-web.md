@@ -11,7 +11,7 @@ Up Next sets the order in which Episodes play. Fama starts the first playable Ep
 
 ## How to get to it (user POV)
 
-Open **Actions for <title>** in the Library for **Play next** and **Add to queue**. Open **Up Next** in the player bar to see or change the list. Before playback loads, **Up Next** is in the header. The archive switch is in **Settings**.
+Open **Actions for <title>** in the Library for **Play next** and **Add to queue**. Open **Up Next** in the player bar to see or change the list. Before playback loads, **Up Next** is in the header. The archive switch is in **Feed & Settings**.
 
 ## Driving it with preview tools and agent-device
 
@@ -21,7 +21,7 @@ Use the web baseline in [the feature map](./README.md). Add two short Sources th
 2. Select **Play now B** in the drawer. Confirm that B plays and only A stays in Up Next. Remove A. Add both Episodes again, then use **Clear queue**. Confirm the empty state and check the API after each action.
 3. Queue B and play A. Set **End of chapter** and move the **Position** close to the end of A. Let playback reach the end. A stays loaded and pauses, and B stays in Up Next.
 4. Replay A. Pause close to the end and confirm that B stays in Up Next. Seek to the exact end. Check that A stays loaded and B stays queued.
-5. Enable **Auto-archive finished episodes** in **Settings** and reload. Check that the switch is still on. Replay A, seek close to the end, and let it finish. Check that B plays, take two increasing **Position** readings, and confirm that the API queue is empty and A has an `archivedAt` value. Check that only one archive PATCH ran.
+5. Enable **Auto-archive finished episodes** in **Feed & Settings** and reload. Check that the switch is still on. Replay A, seek close to the end, and let it finish. Check that B plays, take two increasing **Position** readings, and confirm that the API queue is empty and A has an `archivedAt` value. Check that only one archive PATCH ran.
 6. Save the before and after PNGs, the queue and Episode reads, and the playback positions under `$EVIDENCE/up-next-web/`. Record the time from A's `ended` event to B's `playing` event. The local target is at most 1,000 ms. Compare with a manual Play on B and confirm that each automatic advance makes one queue removal request.
 
 ## Gotchas

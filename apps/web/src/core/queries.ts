@@ -1,4 +1,4 @@
-import { Document, EpisodeId, FeedInfo, SampleList, Timing, VoiceRef } from "@fama/contracts"
+import { Document, EpisodeId, SampleList, Timing, VoiceRef } from "@fama/contracts"
 import { Command, Component, Query } from "@effect/ui"
 import { AsyncResult } from "effect/reactivity"
 import { Effect, Option, Redacted, Schema } from "effect"
@@ -11,11 +11,6 @@ const MEDIA_TOKEN_PATH = /^\/media\/[^/]+(\/.*)$/
 export const publicMediaPath = (url: string): string => {
   return MEDIA_TOKEN_PATH.exec(url)?.[1] ?? url
 }
-
-export const RedactedFeedInfo = Schema.Struct({
-  url: Schema.Redacted(Schema.String),
-})
-export type RedactedFeedInfo = typeof RedactedFeedInfo.Type
 
 export const RedactedSampleState = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal("Requested") }),
@@ -42,24 +37,6 @@ export const redactSampleList = (list: typeof SampleList.Type): RedactedSampleLi
       : { voice: sample.voice, state: sample.state },
   ),
 })
-
-/** Private podcast feed URL shown in Settings. Keyed per dialog opening (`openId`) so reopening never shows an expired URL. */
-export class FeedQuery extends Query.Service<FeedQuery>()("fama/FeedQuery", {
-  args: { origin: Schema.String, generation: Schema.Number, openId: Schema.Number },
-  success: RedactedFeedInfo,
-  error: ApiFailure,
-  staleTime: 0,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const api = yield* FamaApi
-      return () =>
-        api
-          .sendJson(FeedInfo, "GET", "/api/feed")
-          .pipe(Effect.map((info) => ({ url: Redacted.make(info.url) })))
-    }),
-  )
-}
 
 /** Stored extracted Document for an episode, keyed per screen opening (`openId`) and server (`origin`), so token changes for the same User never unmount an open editor. */
 export class DocumentQuery extends Query.Service<DocumentQuery>()("fama/DocumentQuery", {

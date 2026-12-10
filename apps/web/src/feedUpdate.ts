@@ -1,12 +1,10 @@
 import { type Episode, type EpisodeId, connectUrl } from "@fama/contracts"
 import { Option, Redacted } from "effect"
-import { FetchAuthConfig } from "~/authCommands"
 import { effectiveProgress } from "~/core/libraryFilter"
 import { hasText } from "~/core/timeline"
 import {
   CopyFeedText,
   FetchFeed,
-  InvalidateFeedQuery,
   OpenFilePicker,
   RotateFeed,
   WaitBeforeResetFeedCopied,
@@ -15,7 +13,7 @@ import { fetchEpisodes } from "~/libraryState"
 import type { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes } from "~/model"
 import { loadEpisodePausedAt } from "~/playerGlue"
-import { type StepReturn, combine } from "~/transition"
+import { type StepReturn } from "~/transition"
 
 export const feedDefaults: Pick<AppModel, "feed"> = {
   feed: { url: null, isLoading: false, isRotating: false, error: null, feedCopied: false, connectCopied: false },
@@ -31,27 +29,6 @@ export const loadFeed = (model: AppModel): StepReturn => ({
   model: withFeed(model, { isLoading: true, error: null }),
   commands: [FetchFeed.make({ connection: model.connection, generation: model.connectionGeneration })],
 })
-
-/** The Settings screen owns the Feed and the sign-in state: each open asks both again. */
-export const openSettingsScreen = (model: AppModel): StepReturn => {
-  const openId = model.settingsOpens + 1
-  const opened: AppModel = {
-    ...model,
-    settingsOpens: openId,
-    screen: Screen.Settings(),
-    maybeReaderEpisodeId: Option.none(),
-    authConfig: null,
-    emailSent: false,
-    authError: null,
-  }
-  return combine(opened, [
-    loadFeed,
-    (state) => ({
-      model: state,
-      commands: [FetchAuthConfig.make({ origin: state.connection.origin, openId })],
-    }),
-  ])
-}
 
 /** The client token comes from settings, or from the same origin the page serves. */
 const connectLinkOf = (model: AppModel): string | null => {
@@ -97,10 +74,7 @@ export const feedHandlers = (model: AppModel): FeedHandlers => ({
         },
   SucceededRotateFeed: ({ generation, url }) => {
     if (generation !== model.connectionGeneration) return { model }
-    return combine(withFeed(model, { url, isRotating: false, error: null }), [
-      fetchEpisodes,
-      (state) => ({ model: state, commands: [InvalidateFeedQuery.make({})] }),
-    ])
+    return fetchEpisodes(withFeed(model, { url, isRotating: false, error: null }))
   },
   FailedRotateFeed: ({ generation, failure }) =>
     generation === model.connectionGeneration

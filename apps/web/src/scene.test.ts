@@ -2,9 +2,9 @@ import type { Voice, VoiceRef } from "@fama/contracts"
 import { Component, UiSchema } from "@effect/ui"
 import { Html, HtmlCommand } from "@effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
-import { Locator, Story, TestHost } from "@effect/ui/testing"
+import { Locator, TestHost } from "@effect/ui/testing"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Redacted, Schema } from "effect"
+import { Effect, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { vi } from "vitest"
 import { AppComponent } from "~/App"
@@ -22,12 +22,8 @@ import {
   UploadEpisode,
 } from "~/command"
 import { Picker, PickerEvents } from "~/ui/Picker"
-import {
-  CopyFeedUrl,
-  SettingsForm,
-  SettingsFormEvents,
-  SettingsFormMessage,
-} from "~/components/SettingsDialog"
+import { ConnectionForm, ConnectionFormEvents } from "~/components/ConnectionForm"
+import { FetchFeed } from "~/feedCommands"
 import {
   baseModel,
   defaultFlags,
@@ -40,13 +36,13 @@ import {
 } from "~/fixture"
 import { AppMessage } from "~/message"
 import { StoredProgress } from "~/core/flags"
-import { FamaApi } from "~/core/services"
 import { FILE_INPUT_ID } from "~/ui/refs"
 import { OpenFilePickerOnKey } from "~/view/addBar"
 import { sleepOptions } from "~/view/playerBar"
 import { SleepTimer, sleepBadge, sleepLabel } from "~/playback/sleepTimer"
 import { Playback } from "~/playback/model"
 import { VoicePicker, VoicePickerEvents } from "~/playback/voicePreview"
+import { updateApp } from "~/update"
 import { required } from "../../../test/required.ts"
 
 const linkOrText = HtmlLocator.role("textbox", { name: "Link or text" })
@@ -126,99 +122,35 @@ describe("attach a file", () => {
   )
 })
 
-describe("settings", () => {
-  const savedConnection = { origin: "", token: apiToken("dev-api-token-2") }
-  const feedUrl = Redacted.make("http://localhost:8788/feed/secret-feed-token/rss.xml")
-
-  it.effect("SettingsForm loads FeedQuery, copies URL with Copied state, redacts token and feed URL, and emits Saved", () =>
-    Effect.gen(function* () {
-      const s = yield* HtmlScene.make(SettingsForm, {
-        initialConnection: { origin: "", token: apiToken("dev-api-token") },
-        connectionGeneration: 0,
-        openId: 1,
-      })
-      s.loaded("feed", { url: feedUrl }, { waiting: true })
-        .expect(Locator.text("http://localhost:8788/feed/secret-feed-token/rss.xml")).toBeAbsent()
-        .expect(HtmlLocator.role("button", { name: "Copy feed URL" })).toBeDisabled()
-        .loaded("feed", { url: feedUrl })
-        .expect(HtmlLocator.role("button", { name: "Copy feed URL" })).toBeDisabled(false)
-        .click(HtmlLocator.role("button", { name: "Copy feed URL" }))
-        .expectExact(CopyFeedUrl.make({ url: feedUrl }))
-        .resolve(CopyFeedUrl, SettingsFormMessage.SucceededCopyFeedUrl())
-        .expect(HtmlLocator.role("button", { name: "Copied" })).toExist()
-        .resolve(
-          required(s.pending[0]).command as never,
-          SettingsFormMessage.CompletedWaitBeforeResetCopied() as never,
-        )
-        .expect(HtmlLocator.role("button", { name: "Copy feed URL" })).toExist()
-        .type(HtmlLocator.label("API token"), "dev-api-token-2")
-        .expect(HtmlLocator.label("API token")).toHaveValue("dev-api-token-2")
-        .click(HtmlLocator.role("button", { name: "Save" }))
-        .emitted(SettingsFormEvents.Saved({ connection: savedConnection }))
-
-      // Verify both the API token and private feed URL stay Redacted and never leak through JSON.stringify.
-      expect(Redacted.isRedacted(feedUrl)).toBe(true)
-      expect(JSON.stringify(feedUrl)).not.toContain("secret-feed-token")
-      const story = yield* Story.make(SettingsForm, {
-        initialConnection: { origin: "", token: apiToken("dev-api-token") },
-        connectionGeneration: 0,
-        openId: 1,
-      })
-      story
-        .loaded("feed", { url: feedUrl })
-        .send(SettingsFormMessage.UpdatedTokenDraft({ value: apiToken("typed-secret") }))
-      expect(Redacted.isRedacted(story.model.tokenDraft)).toBe(true)
-      expect(JSON.stringify(story.model.tokenDraft)).not.toContain("typed-secret")
-    }),
-  )
-
-  it.effect("SettingsForm Play loads FeedQuery, resets Copied via TestClock, and App refetches on Save", () =>
-    Effect.gen(function* () {
-      const copied: Array<string> = []
-      const originalClipboard = navigator.clipboard
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: { writeText: async (text: string) => { copied.push(text) } },
-      })
-      try {
-        const fakeApi = Layer.succeed(FamaApi, {
-          send: () => Effect.succeed(undefined as never),
-          sendJson: () => Effect.succeed({ url: "http://localhost:8788/feed/secret-feed-token/rss.xml" } as never),
-        })
-        const play = yield* HtmlPlay.make(SettingsForm, {
-          initialConnection: { origin: "", token: apiToken("dev-api-token") },
-          connectionGeneration: 0,
-          openId: 1,
-        }).pipe(Effect.provide(Layer.mergeAll(fakeApi, TestHost.layer())))
-
-        yield* play.expect(Locator.text("http://localhost:8788/feed/secret-feed-token/rss.xml")).toExist()
-        yield* play.click(HtmlLocator.role("button", { name: "Copy feed URL" }))
-        yield* play.expect(HtmlLocator.role("button", { name: "Copied" })).toExist()
-        expect(copied).toEqual(["http://localhost:8788/feed/secret-feed-token/rss.xml"])
-        yield* TestClock.adjust("1500 millis")
-        yield* play.expect(HtmlLocator.role("button", { name: "Copy feed URL" })).toExist()
-      } finally {
-        Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard })
-      }
-
-      const app = yield* Story.make(AppComponent, defaultFlags())
-      app
-        .given({ ...withEpisodes(baseModel(), []), isSettingsOpen: true })
-        .send(AppMessage.SavedSettings({ connection: savedConnection }))
-        .expectExact(
-          StoreConnection.make({ connection: savedConnection }),
-          FetchEpisodes.make({ connection: savedConnection, generation: 1, request: 2 }),
-          FetchQueue.make({ connection: savedConnection, generation: 1 }),
-          FetchVoices.make({ connection: savedConnection, generation: 1 }),
-        )
-        .resolve(StoreConnection, Component.noop)
-        .resolve(FetchEpisodes, AppMessage.SucceededFetchEpisodes({ generation: 1, request: 2, episodes: [] }))
-        .resolve(FetchQueue, AppMessage.SucceededQueue({ generation: 1, episodeIds: [] }))
-        .resolve(FetchVoices, AppMessage.SucceededFetchVoices({ generation: 1, voices: [] }))
-      expect(app.model.isSettingsOpen).toBe(false)
-    }),
-  )
-})
+it.effect("a 401 shows Feed & Settings and saving a valid token returns to Home", () =>
+  Effect.gen(function* () {
+    const savedConnection = { origin: "", token: apiToken("new-client-token") }
+    const screen = HtmlLocator.role("heading", { name: "Feed, Devices & Settings" })
+    const unauthorized = updateApp(withEpisodes(baseModel(), []), AppMessage.FailedFetchEpisodes({
+      generation: 0, request: 1, failure: { status: 401, message: "Unauthorized" },
+    })).model
+    const s = yield* HtmlScene.make(AppComponent, defaultFlags())
+    s.given(unauthorized)
+      .expect(screen).toExist()
+      .childEmit(ConnectionForm, "connection-0", ConnectionFormEvents.Saved({ connection: savedConnection }))
+      .expect(screen).toExist()
+      .expectExact(
+        StoreConnection.make({ connection: savedConnection }),
+        FetchEpisodes.make({ connection: savedConnection, generation: 1, request: 2 }),
+        FetchQueue.make({ connection: savedConnection, generation: 1 }),
+        FetchVoices.make({ connection: savedConnection, generation: 1 }),
+        FetchFeed.make({ connection: savedConnection, generation: 1 }),
+      )
+      .resolve(StoreConnection, Component.noop)
+      .resolve(FetchFeed, AppMessage.SucceededFetchFeed({ generation: 1, url: Redacted.make("https://test/feed/token/rss.xml") }))
+      .resolve(FetchQueue, AppMessage.SucceededQueue({ generation: 1, episodeIds: [] }))
+      .resolve(FetchVoices, AppMessage.SucceededFetchVoices({ generation: 1, voices: [] }))
+      .resolve(FetchEpisodes, AppMessage.SucceededFetchEpisodes({ generation: 1, request: 2, episodes: [] }))
+      .expectMount(OpenFilePickerOnKey())
+      .expect(screen).toBeAbsent()
+      .expect(HtmlLocator.role("button", { name: "Home" })).toHaveAttribute("aria-current", "page")
+  }),
+)
 
 describe("menus (Picker backed by @effect/ui-kit Menu)", () => {
   const voice = (id: string, name: string, language: string): Voice => ({

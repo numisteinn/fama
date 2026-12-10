@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { AppComponent } from "~/App"
 import { FetchAuthConfig } from "~/authCommands"
 import { FetchQueue } from "~/queueCommands"
+import { FetchFeed } from "~/feedCommands"
 import { apiToken } from "~/core/api"
 import {
   AudioPlayer,
@@ -44,7 +45,7 @@ import {
   withPlayback,
 } from "~/fixture"
 import { AppMessage as Message } from "~/message"
-import { type AppModel as Model } from "~/model"
+import { type AppModel as Model, Screen } from "~/model"
 import { Playback } from "~/playback/model"
 import { SleepTimer, sleepBadge } from "~/playback/sleepTimer"
 import { storageEventMessage } from "~/subscription"
@@ -109,8 +110,9 @@ describe("library", () => {
       update,
       given(baseModel()),
       message(Message.FailedFetchEpisodes({ generation: 0, request: 1, failure: unauthorized })),
-      model((next) => expect(next.isSettingsOpen).toBe(true)),
-      Command.expectExact(FetchAuthConfig),
+      model((next) => expect(next.screen).toEqual(Screen.Settings())),
+      Command.expectExact(FetchFeed, FetchAuthConfig),
+      Command.resolve(FetchFeed, Message.FailedFetchFeed({ generation: 0, failure: unauthorized })),
       Command.resolve(FetchAuthConfig, Message.GotAuthConfig({ origin: "", openId: 1, config: { email: false, apple: false } })),
     )
     const stillUnauthorized = { ...baseModel(), maybeLibraryFailure: Option.some(unauthorized) }
@@ -118,7 +120,7 @@ describe("library", () => {
       update,
       given(stillUnauthorized),
       message(Message.FailedFetchEpisodes({ generation: 0, request: 1, failure: unauthorized })),
-      model((next) => expect(next.isSettingsOpen).toBe(false)),
+      model((next) => expect(next.screen).toEqual(Screen.Library())),
       Command.expectNone(),
     )
   })
@@ -130,7 +132,7 @@ describe("library", () => {
       given({ ...withEpisodes(baseModel(), [harbourDays]), connectionGeneration: 1 }),
       message(Message.FailedFetchEpisodes({ generation: 0, request: 1, failure: unauthorized })),
       model((next) => {
-        expect(next.isSettingsOpen).toBe(false)
+        expect(next.screen).toEqual(Screen.Library())
         expect(next.maybeLibraryFailure).toEqual(Option.none())
       }),
       Command.expectNone(),
@@ -286,14 +288,15 @@ describe("settings", () => {
     const otherTab = { origin: "", token: apiToken("token-from-another-tab") }
     story(
       update,
-      given({ ...baseModel(), isSettingsOpen: true }),
+      given({ ...baseModel(), screen: Screen.Settings() }),
       message(storedSettings({ connection: otherTab })),
       model((next) => {
         expect(next.connection.origin).toBe("")
         expect(Redacted.value(next.connection.token)).toBe("token-from-another-tab")
         expect(next.connectionGeneration).toBe(1)
       }),
-      Command.expectExact(FetchEpisodes, FetchQueue, FetchVoices),
+      Command.expectExact(FetchEpisodes, FetchQueue, FetchVoices, FetchFeed),
+      Command.resolve(FetchFeed, Message.SucceededFetchFeed({ generation: 1, url: Redacted.make("https://test/feed/t.xml") })),
       Command.resolve(FetchEpisodes, Message.SucceededFetchEpisodes({ generation: 1, request: 2, episodes: [] })),
       Command.resolve(FetchQueue, Message.SucceededQueue({ generation: 1, episodeIds: [] })),
       Command.resolve(FetchVoices, Message.SucceededFetchVoices({ generation: 1, voices: [] })),

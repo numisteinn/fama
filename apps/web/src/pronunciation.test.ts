@@ -2,7 +2,7 @@ import type { PronunciationRule } from "@fama/contracts"
 import { describe, expect, it } from "vitest"
 import { RequestPronunciations } from "~/command"
 import { apiToken } from "~/core/api"
-import { baseModel } from "~/fixture"
+import { baseModel, connection } from "~/fixture"
 import { AppMessage } from "~/message"
 import { filterPronunciations } from "~/pronunciationUpdate"
 import { updateApp } from "~/update"
@@ -18,10 +18,10 @@ const rule: PronunciationRule = {
   updatedAt: date,
 }
 
-const settingsModel = () => updateApp(baseModel(), AppMessage.RequestedOpenSettings()).model
+const openVoices = AppMessage.ClickedNavigate({ destination: "Voices" })
 
 const loadedModel = (rules: ReadonlyArray<PronunciationRule> = []) => {
-  const { model } = updateApp(settingsModel(), AppMessage.RequestedOpenPronunciations())
+  const { model } = updateApp(baseModel(), openVoices)
   return updateApp(model, AppMessage.SucceededFetchPronunciations({ generation: 0, rules })).model
 }
 
@@ -88,21 +88,20 @@ describe("web Pronunciation dictionary", () => {
     expect(deleted.pronunciations.error).toBeNull()
   })
 
-  it("fetches when reopened and ignores a response from the previous connection", () => {
-    const closed = updateApp(loadedModel([rule]), AppMessage.RequestedClosePronunciations()).model
-    const reopened = updateApp(closed, AppMessage.RequestedOpenPronunciations())
-    expect(reopened.commands).toMatchObject([{
+  it("ignores a response from a previous connection while Voice Lab loads the new rules", () => {
+    const opened = updateApp(baseModel(), openVoices)
+    expect(opened.commands).toContainEqual(expect.objectContaining({
       name: RequestPronunciations.key,
-      args: { connection: closed.connection, generation: 0, request: { _tag: "Fetch" } },
-    }])
-    const changed = updateApp(reopened.model, AppMessage.ChangedStoredSettings({
+      args: { connection, generation: 0, request: { _tag: "Fetch" } },
+    }))
+    const changed = updateApp(opened.model, AppMessage.ChangedStoredSettings({
       connection: { origin: "", token: apiToken("other-client-token") },
-      maybeVoice: closed.maybeVoice,
-      speed: closed.speed,
-      rate: closed.rate,
-      autoArchiveOnFinish: closed.autoArchiveOnFinish,
+      maybeVoice: opened.model.maybeVoice,
+      speed: opened.model.speed,
+      rate: opened.model.rate,
+      autoArchiveOnFinish: opened.model.autoArchiveOnFinish,
     })).model
-    const fresh = updateApp(changed, AppMessage.RequestedOpenPronunciations()).model
+    const fresh = updateApp(changed, openVoices).model
     const previous = updateApp(fresh, AppMessage.SucceededFetchPronunciations({ generation: 0, rules: [rule] })).model
     expect(previous.pronunciations.rules).toBeNull()
     expect(previous.pronunciations.pending).toBe(true)

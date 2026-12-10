@@ -135,7 +135,7 @@ export const storageEventMessage = (key: string | null): Option.Option<AppMessag
   key === null || SETTING_KEYS.includes(key) ? Option.some(AppMessage.ChangedStoredSettings(storedSettings())) : Option.none()
 
 const keyboardSubscriptions = (model: AppModel, loaded: ReturnType<typeof current>) => {
-  if (typeof window === "undefined" || model.isSettingsOpen ||
+  if (typeof window === "undefined" ||
     Option.exists(loaded, ({ episode }) => model.bookmarkPanelEpisodeId === episode.id)) return []
   const canPlay = !model.isShortcutsOpen && !model.isCommandPaletteOpen && Option.isSome(loaded)
   const canRead = canPlay && hasText(loaded.value.episode)

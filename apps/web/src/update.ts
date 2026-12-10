@@ -64,7 +64,6 @@ export const initApp = (flags: Flags): UpdateResult => {
     fileDragDepth: 0,
     armedDeletes: [],
     rowErrors: {},
-    isSettingsOpen: false,
     isShortcutsOpen: false,
     settingsOpens: 0,
     screen: Screen.Library(),
@@ -252,7 +251,13 @@ const handle = (model: AppModel, message: AppMessage): StepReturn =>
       const isListed = isCurrent(model, generation) && request > model.libraryRequestsBeforeWrite
       const answered = answerLibrary(model, request)
       if (!isListed) return runPlayer(answered, Player.settlePendingPlay(request, false))
-      const listed = withEpisodes(() => list)({ ...answered, maybeLibraryFailure: Option.none() }).model
+      const connectionRecovered = model.screen._tag === "Settings" && Option.isNone(model.maybeReaderEpisodeId) &&
+        Option.exists(model.maybeLibraryFailure, (failure) => failure.status === 401)
+      const listed = withEpisodes(() => list)({
+        ...answered,
+        maybeLibraryFailure: Option.none(),
+        screen: connectionRecovered ? Screen.Library() : model.screen,
+      }).model
       return runPlayer(listed, Player.libraryUpdated(request))
     },
     FailedFetchEpisodes: ({ generation, request, failure }) => {

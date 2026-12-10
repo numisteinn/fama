@@ -147,15 +147,13 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedToggleReader: {},
   RequestedPlayFromReader: { positionMs: Schema.Number },
 
-  // Settings (child events from `SettingsDialog`)
-  RequestedOpenSettings: {},
+  // Feed & Settings
   GotAuthConfig: { origin: Schema.String, openId: Schema.Number, config: Schema.NullOr(AuthConfig) },
   RequestedEmailLink: { email: Schema.String },
   FinishedEmailLink: { generation: Schema.Number, error: Schema.NullOr(Schema.String) },
   FinishedEmailVerify: { generation: Schema.Number, token: Schema.NullOr(ApiToken), error: Schema.NullOr(Schema.String) },
   RequestedSignOut: {},
   FinishedSignOut: { generation: Schema.Number, error: Schema.NullOr(Schema.String) },
-  RequestedCloseSettings: {},
   ClosedShortcuts: {},
   ToggledShortcuts: {},
   SavedSettings: { connection: Connection },
@@ -198,8 +196,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ExecutedCommandPaletteItem: { index: Schema.Number },
 
   // Pronunciation dictionary
-  RequestedOpenPronunciations: {},
-  RequestedClosePronunciations: {},
   RequestedFetchPronunciations: {},
   ChangedPronunciationSearch: { value: Schema.String },
   ChangedPronunciationTerm: { value: Schema.String },

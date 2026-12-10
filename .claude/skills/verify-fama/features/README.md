@@ -6,7 +6,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 - Run `fama-verify up` from the repo root. Each run starts from an empty library on `http://localhost:8788`, owned by the seeded user `dev-user` (client token `dev-api-token`, feed token `dev-feed-token`). The worker uses `dev-worker-token`.
 - Run `fama-verify doctor`. It must print `healthy`, and the build commit must match the current commit.
-- Web: a T3 preview tab you opened on port 8788, with `dev-api-token` saved in Settings.
+- Web: a T3 preview tab you opened on port 8788, with `dev-api-token` saved in Feed & Settings.
 - iPhone: `fama-verify metro`, `dev.fama.app` opened with `agent-device`, `Server URL` set to `http://localhost:8788` (old value recorded), status `Connected`.
 - Sources come from the fixture server (`http://localhost:8790/...`) or from `.claude/skills/verify-fama/fixtures/`. Never use the deployed server, and never the user's instance on 8787.
 
@@ -36,7 +36,7 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Add a link](./add-link.md): paste a web article link on the web or the iPhone, and get a narrated episode with the real title, the detected language and the default voice.
 - [Add a file](./add-file.md): attach one or many PDF, EPUB, Markdown or text files, or drop a folder, and get one episode for each, with one chapter for each table-of-contents entry.
 - [Managed sign-in](./auth.md) checks disabled providers, Login link redemption and Client token logout through the API.
-- [Managed sign-in on the web and iPhone](./auth-clients.md) checks Settings, Login links, Client token logout and DIY startup.
+- [Managed sign-in on the web and iPhone](./auth-clients.md) checks Feed & Settings on the web, Settings on iPhone, Login links, Client token logout and DIY startup.
 - [Auto-download on iPhone](./auto-download-ios.md) checks foreground Wi-Fi downloads, storage use, and the cache cap.
 - [Bookmarks](./bookmarks.md) checks Bookmark creation, note edits, list order and deletion through the API.
 - [Bookmarks on iPhone](./bookmarks-ios.md) checks Player saves, Read-along highlights, notes, seek, deletion and Markdown sharing.
@@ -54,10 +54,10 @@ Each feature file starts with an H1 title and one paragraph that describes the u
 - [Read along on iPhone](./reader-ios.md) covers the mark, sentence taps, scrolling and offline text.
 - [Progress sync](./progress-sync.md): pause on the web or the iPhone, and the other resumes at the same position. A finished episode stores its total length and starts again from 0.
 - [Phone connect](./phone-connect.md): open the `fama://connect` link of the setup QR code, and the iPhone app checks the token, asks before it switches, and shows the new library. A bad link keeps the current connection.
-- [Private feed](./private-feed.md): the feed URL from Settings serves RSS with one item for each ready episode, streamable book files, and a WebVTT transcript for episodes with timing files.
+- [Private feed](./private-feed.md): the private Feed URL serves RSS with one item for each ready episode, streamable book files, and a WebVTT transcript for episodes with timing files.
 - [Pronunciation dictionary](./pronunciations.md) checks the owner's rules, audio changes, and original text in the Timing file.
 - [Pronunciation dictionary on iPhone](./pronunciations-ios.md) checks search and rule changes against the local API.
-- [Pronunciation dictionary on the web](./pronunciations-web.md) checks rule entry, search, editing, persistence and deletion from Settings.
+- [Pronunciation dictionary on the web](./pronunciations-web.md) checks rule entry, search, editing, persistence and deletion in Voice Lab.
 - [Timing file](./timing-file.md): each chapter has a `timingUrl` that serves its Segments as JSON, and each start time is where the voice starts that sentence in the real audio.
 - [Review before narration](./review.md) lets the owner edit the Document and choose the chapters to narrate.
 - [Web review](./review-web.md) adds the Review switch and chapter editor in the web app.

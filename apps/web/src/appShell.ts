@@ -1,6 +1,6 @@
 import type { Html } from "@effect/ui/html"
 import { Option } from "effect"
-import { playbackDialogs, queuedIds, settingsDialog, upNextDialog } from "~/appDialogs"
+import { playbackDialogs, queuedIds, upNextDialog } from "~/appDialogs"
 import { shelfCounts } from "~/core/libraryFilter"
 import { chapterStartMs, hasText } from "~/core/timeline"
 import { languageName, sortedVoices } from "~/core/voices"
@@ -98,7 +98,7 @@ const crumbLabel = (model: AppModel): string => {
   })
 }
 
-/** The bar above the screen: the mobile drawer trigger, the crumb, Up Next and the settings dialog. */
+/** The bar above the screen: the mobile drawer trigger, the crumb, and Up Next. */
 export const appTopBar = (
   h: Html.H<AppMessage>,
   model: AppModel,
@@ -122,10 +122,7 @@ export const appTopBar = (
           h.strong.class("truncate font-semibold text-foreground").children(crumbLabel(model)),
         ),
       ),
-      h.div.class("flex items-center gap-1").children(
-        !hasActiveLoaded && UpNextButton(h, queueCount, model.queue.isOpen, AppMessage.OpenedQueue()),
-        settingsDialog(h, model),
-      ),
+      !hasActiveLoaded && UpNextButton(h, queueCount, model.queue.isOpen, AppMessage.OpenedQueue()),
     )
 
 /** The dialogs over the shell: the player's, Up Next, and the ⌘K palette. */

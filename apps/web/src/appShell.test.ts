@@ -100,6 +100,7 @@ describe("sidebar navigation", () => {
       const scene = yield* HtmlScene.make(AppComponent, defaultFlags())
       scene.given({ ...shellModel([harbourDays, reviewEpisode]), theme: "dark" })
         .expectMount(OpenFilePickerOnKey())
+        .expect(button("Settings")).toBeAbsent()
         .click(button("Notebook"))
         .expect(button("Notebook")).toHaveAttribute("aria-current", "page")
         .expect(HtmlLocator.role("heading", { name: "Notebook" })).toExist()

@@ -78,15 +78,19 @@ const loadAuthConfig = (model: AppModel): UpdateResult => ({
 })
 
 export const openSettings = (model: AppModel): UpdateResult =>
-  model.isSettingsOpen
+  model.screen._tag === "Settings" && Option.isNone(model.maybeReaderEpisodeId)
     ? { model, commands: [] }
-    : loadAuthConfig({ ...model, isSettingsOpen: true, settingsOpens: model.settingsOpens + 1 })
+    : combine({
+        ...model,
+        screen: Screen.Settings(),
+        maybeReaderEpisodeId: Option.none(),
+        settingsOpens: model.settingsOpens + 1,
+      }, [loadFeed, loadAuthConfig])
 
 const saveSettings = (model: AppModel, connection: Connection): UpdateResult => {
-  const closed = { ...model, isSettingsOpen: false }
   const store = StoreConnection.make({ connection })
-  if (isSameConnection(connection, model.connection)) return { model: closed, commands: [store] }
-  const library = loadLibrary(changeConnection(closed, connection))
+  if (isSameConnection(connection, model.connection)) return { model, commands: [store] }
+  const library = loadLibrary(changeConnection(model, connection))
   if (model.screen._tag !== "Settings") return { model: library.model, commands: [store, ...library.commands] }
   const feed = loadFeed(library.model)
   const feedCommands = feed.commands ?? []
@@ -102,7 +106,7 @@ const clearAccount = (model: AppModel, connection: Connection): AppModel => ({
   maybeEpisodes: Option.some([]),
   maybeLibraryFailure: Option.none(),
   libraryRequestsInFlight: [],
-  screen: Screen.Library(),
+  screen: model.screen._tag === "Settings" ? model.screen : Screen.Library(),
   maybeReaderEpisodeId: Option.none(),
   reviewSaves: {},
   reviewVoices: {},
@@ -128,7 +132,7 @@ export const followStoredConnection = (connection: Connection): Step => (model) 
   const library = signedOut ? { model: changed, commands: [] } : loadLibrary(changed)
   const refreshed = model.screen._tag === "Settings" && !signedOut ? loadFeed(library.model) : { model: library.model, commands: [] }
   const feed = { model: refreshed.model, commands: [...library.commands, ...(refreshed.commands ?? [])] }
-  if (!(model.isSettingsOpen || model.screen._tag === "Settings") || sameOrigin) return feed
+  if (model.screen._tag !== "Settings" || sameOrigin) return feed
   const auth = loadAuthConfig({ ...feed.model, settingsOpens: model.settingsOpens + 1 })
   return { model: auth.model, commands: [...feed.commands, ...auth.commands] }
 }
@@ -141,7 +145,7 @@ const finishVerify = (model: AppModel, token: ApiToken | null, error: string | n
   }
   const connection = { origin: "", token }
   const cleared = clearAccount(model, connection)
-  const library = loadLibrary({ ...cleared, maybeEpisodes: Option.none(), isSettingsOpen: false })
+  const library = loadLibrary({ ...cleared, screen: Screen.Library(), maybeEpisodes: Option.none() })
   return { model: library.model, commands: [StoreConnection.make({ connection }), ...library.commands] }
 }
 
@@ -157,7 +161,7 @@ const finishSignOut = (model: AppModel, error: string | null): UpdateResult => {
 }
 
 type AuthMessage = Extract<AppMessage, { _tag:
-  | "RequestedOpenSettings" | "RequestedCloseSettings" | "SavedSettings"
+  | "SavedSettings"
   | "GotAuthConfig" | "RequestedEmailLink" | "FinishedEmailLink" | "FinishedEmailVerify"
   | "RequestedSignOut" | "FinishedSignOut"
 }>
@@ -166,11 +170,9 @@ type AuthHandlers = { [K in AuthMessage["_tag"]]: (message: Extract<AuthMessage,
 export const authHandlers = (model: AppModel): AuthHandlers => {
   const { connection, connectionGeneration: generation } = model
   return {
-    RequestedOpenSettings: () => openSettings({ ...model, authError: null }),
-    RequestedCloseSettings: () => ({ model: { ...model, isSettingsOpen: false } }),
     SavedSettings: ({ connection: next }) => saveSettings(model, next),
     GotAuthConfig: (reply) => ({
-      model: (model.isSettingsOpen || model.screen._tag === "Settings") &&
+      model: model.screen._tag === "Settings" &&
         reply.origin === connection.origin && reply.openId === model.settingsOpens
         ? { ...model, authConfig: reply.config }
         : model,

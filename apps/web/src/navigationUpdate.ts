@@ -2,7 +2,7 @@ import { Option } from "effect"
 import { FetchVoices } from "~/command"
 import type { NavDestination } from "~/core/commandPalette"
 import { hasText } from "~/core/timeline"
-import { ensurePronunciations, fetchAllBookmarks, openSettingsScreen } from "~/featureHandlers"
+import { ensurePronunciations, fetchAllBookmarks, openSettings } from "~/featureHandlers"
 import type { AppMessage } from "~/message"
 import { type AppModel, Screen, current, episodes } from "~/model"
 import { openReview } from "~/screenUpdate"
@@ -77,7 +77,7 @@ const goVoices = (model: AppModel): StepReturn =>
     }),
   ])
 
-const goSettings = (model: AppModel): StepReturn => openSettingsScreen(model)
+const goSettings = (model: AppModel): StepReturn => openSettings({ ...model, authError: null })
 
 const destinations: { readonly [Destination in NavDestination]: (model: AppModel) => StepReturn } = {
   Home: goHome,

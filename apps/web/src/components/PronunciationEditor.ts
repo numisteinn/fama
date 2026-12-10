@@ -1,8 +1,7 @@
-import { Button, Dialog } from "@effect/ui-kit"
+import { Button } from "@effect/ui-kit"
 import { Html } from "@effect/ui/html"
 import type { ClaimPronunciation, PronunciationRule } from "@fama/contracts"
 import { buttonClass } from "~/ui/button"
-import * as Icon from "~/ui/icon"
 
 const FIELD = "flex flex-col gap-1.5 text-sm"
 const INPUT = "h-10 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus:border-ring disabled:opacity-60 sm:text-sm"
@@ -15,8 +14,7 @@ const languages: ReadonlyArray<readonly [string, string]> = [
 
 const languageName = (value: string | null) => languages.find(([code]) => code === (value ?? ""))?.[1] ?? value
 
-type Props = {
-  readonly open: boolean
+type PronunciationBodyProps = {
   readonly rules: ReadonlyArray<PronunciationRule> | null
   readonly search: string
   readonly draft: ClaimPronunciation
@@ -25,8 +23,7 @@ type Props = {
   readonly error: string | null
 }
 
-type Actions<M> = {
-  readonly close: M
+type PronunciationBodyActions<M> = {
   readonly retry: M
   readonly save: M
   readonly cancel: M
@@ -38,9 +35,6 @@ type Actions<M> = {
   readonly edit: (id: string) => M
   readonly remove: (id: string) => M
 }
-
-export type PronunciationBodyProps = Omit<Props, "open">
-export type PronunciationBodyActions<M> = Omit<Actions<M>, "close">
 
 export const PronunciationSpoken = Html.ref("PronunciationSpoken", "input")
 export const PronunciationSearch = Html.ref("PronunciationSearch", "input")
@@ -127,7 +121,7 @@ const ruleList = <M>(
   )
 }
 
-/** The form, error alert, retry and rule list: everything a Pronunciation screen shows above the dialog's shell. */
+/** The Pronunciation editor and rule list in Voice Lab. */
 export const PronunciationBody = <M>(
   h: Html.H<M>,
   props: PronunciationBodyProps,
@@ -141,24 +135,3 @@ export const PronunciationBody = <M>(
     ruleList(h, props, actions),
   ),
 ]
-
-export const PronunciationDialog = <M>(h: Html.H<M>, id: string, props: Props, actions: Actions<M>) =>
-  Dialog(h, {
-    key: id,
-    props: { id, open: props.open, forceRenderBackdrop: true },
-    onEmit: { RequestedOpen: () => undefined, RequestedClose: () => actions.close, Settled: () => undefined },
-    view: (dialog) =>
-      dialog.portal(h.dialog)?.children(
-        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/60")),
-        dialog.popup(h.div.class(
-          "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-popover p-5 text-foreground shadow-xl outline-none",
-        )).children(
-          h.div.class("mb-4 flex items-center justify-between").children(
-            dialog.initialFocus(dialog.title(h.h2).attr("tabindex", "-1"))
-              .class("text-base font-semibold outline-none").children("Pronunciations"),
-            dialog.close(h.button.attr("aria-label", "Close").class(buttonClass({ size: "icon-sm" }))).children(Icon.x(h)),
-          ),
-          ...PronunciationBody(h, props, actions),
-        ),
-      ) ?? h.span,
-  })

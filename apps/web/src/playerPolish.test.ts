@@ -120,9 +120,13 @@ it("dialog state suppresses shortcut subscriptions cleanly", () => {
   expect(withShortcuts).not.toContain("app/playerKeys")
   expect(withShortcuts.some((key) => key.startsWith("app/globalKeys"))).toBe(true)
 
-  const withSettings = subKeys({ ...loaded(harbourDays), isSettingsOpen: true })
-  expect(withSettings).not.toContain("app/playerKeys")
-  expect(withSettings.some((key) => key.startsWith("app/globalKeys"))).toBe(false)
+  const withBookmarks = subKeys({ ...loaded(harbourDays), bookmarkPanelEpisodeId: harbourDays.id })
+  expect(withBookmarks).not.toContain("app/playerKeys")
+  expect(withBookmarks.some((key) => key.startsWith("app/globalKeys"))).toBe(false)
+
+  const withPalette = subKeys({ ...loaded(harbourDays), isCommandPaletteOpen: true })
+  expect(withPalette).not.toContain("app/playerKeys")
+  expect(withPalette.some((key) => key.startsWith("app/globalKeys"))).toBe(true)
 })
 
 it.effect("only a multi-Chapter Episode renders boundary ticks", () =>

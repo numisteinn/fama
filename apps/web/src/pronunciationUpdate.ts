@@ -3,7 +3,7 @@ import { Component } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
 import { Option } from "effect"
 import { RequestPronunciations } from "~/command"
-import { PronunciationSearch, PronunciationSpoken } from "~/components/PronunciationDialog"
+import { PronunciationSearch, PronunciationSpoken } from "~/components/PronunciationEditor"
 import type { AppMessage } from "~/message"
 import type { AppModel } from "~/model"
 import type { StepReturn } from "~/transition"
@@ -15,7 +15,7 @@ const emptyDraft: ClaimPronunciation = { term: "", spoken: "", language: null, c
 const resetDraft = { draft: emptyDraft, editingId: null }
 
 export const pronunciationDefaults: Pick<AppModel, "pronunciations"> = {
-  pronunciations: { open: false, rules: null, search: "", pending: false, error: null, ...resetDraft },
+  pronunciations: { rules: null, search: "", pending: false, error: null, ...resetDraft },
 }
 
 export const filterPronunciations = (rules: ReadonlyArray<PronunciationRule>, search: string) => {
@@ -39,8 +39,7 @@ const request = (model: AppModel, req: Request, patch: Partial<Pronunciations> =
   commands: [RequestPronunciations.make({ connection: model.connection, generation: model.connectionGeneration, request: req })],
 })
 
-/** The list is in use: the Settings dialog, the Voice Lab, or the Reader that marks its rules. */
-const isPronunciationActive = (model: AppModel) => model.pronunciations.open || model.screen._tag === "Voices"
+const isPronunciationActive = (model: AppModel) => model.screen._tag === "Voices"
 
 const canWrite = (model: AppModel) =>
   isPronunciationActive(model) && model.pronunciations.rules !== null && !model.pronunciations.pending
@@ -79,12 +78,6 @@ export const pronunciationHandlers = (model: AppModel): Handlers => {
       : { model }
 
   return {
-    RequestedOpenPronunciations: () => {
-      if (state.open || !model.isSettingsOpen) return { model }
-      if (state.pending) return change(model, { open: true })
-      return request(model, { _tag: "Fetch" }, { open: true, rules: null })
-    },
-    RequestedClosePronunciations: () => change(model, { open: false, search: "" }),
     RequestedFetchPronunciations: () =>
       (isPronunciationActive(model) || Option.isSome(model.maybeReaderEpisodeId)) && !state.pending &&
         state.rules === null

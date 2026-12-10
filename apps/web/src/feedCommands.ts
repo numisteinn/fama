@@ -3,7 +3,6 @@ import { Duration, Effect, Layer, Redacted, Schema } from "effect"
 import { HttpClient } from "effect/http"
 import { Connection } from "~/core/api"
 import { fetchFeed, rotateFeed } from "~/core/featureApi"
-import { FeedQuery } from "~/core/queries"
 import { AppMessage } from "~/message"
 import { FILE_INPUT_ID } from "~/ui/refs"
 
@@ -61,11 +60,6 @@ export const WaitBeforeResetFeedCopied = Command.make(
     Effect.sleep(Duration.millis(RESET_COPIED_MS)).pipe(
       Effect.as(AppMessage.CompletedResetFeedCopied({ target })),
     ),
-)
-
-/** A rotated Feed token closes every old feed and media URL. */
-export const InvalidateFeedQuery = Command.make("feed/InvalidateQuery", { args: {} }, () =>
-  FeedQuery.invalidate().pipe(Effect.as(Component.noop)),
 )
 
 /** Opens the browser's file picker from the Home hero, inside the click that asked for it. */

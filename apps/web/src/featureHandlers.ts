@@ -10,7 +10,6 @@ import { queueDefaults, queueHandlers } from "~/queueUpdate"
 import { screenHandlers } from "~/screenUpdate"
 
 export { followStoredConnection, initAuth, openSettings } from "~/authUpdate"
-export { openSettingsScreen } from "~/feedUpdate"
 export { fetchAllBookmarks } from "~/notebookUpdate"
 export { ensurePronunciations } from "~/pronunciationUpdate"
 export { queueDefaults, queueHandlers, reconcileQueueAutoAdvance, requestQueue } from "~/queueUpdate"

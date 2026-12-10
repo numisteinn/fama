@@ -1,66 +1,12 @@
-import { Option, Redacted } from "effect"
+import { Option } from "effect"
 import type { Html } from "@effect/ui/html"
-import { PronunciationDialog } from "~/components/PronunciationDialog"
-import { SettingsDialog } from "~/components/SettingsDialog"
 import { emptyBookmarks } from "~/core/bookmarks"
 import { queuedIds } from "~/core/queueState"
 import { AppMessage } from "~/message"
 import { type AppModel, current, episodes } from "~/model"
-import { filterPronunciations } from "~/pronunciationUpdate"
 import { BookmarksPanel } from "~/view/bookmarksPanel"
 import { UpNextDrawer } from "~/view/upNextDrawer"
 import { ShortcutsDialog } from "~/view/shortcutsDialog"
-
-export const settingsDialog = (h: Html.H<AppMessage>, model: AppModel) => {
-  const { pronunciations } = model
-  const pronunciationsId = "pronunciations"
-  return SettingsDialog(h, {
-    props: {
-      signIn: {
-        config: model.authConfig,
-        signedIn: Redacted.value(model.connection.token) !== "" &&
-          !Option.exists(model.maybeLibraryFailure, (failure) => failure.status === 401),
-        busy: model.authAction !== null,
-        emailSent: model.emailSent,
-        error: model.authError,
-      },
-      open: model.isSettingsOpen,
-      autoArchiveOnFinish: model.autoArchiveOnFinish,
-      openId: model.settingsOpens,
-      connection: model.connection,
-      connectionGeneration: model.connectionGeneration,
-      pronunciationsOpen: pronunciations.open,
-      pronunciationsId,
-    },
-    onEmit: {
-      RequestedEmailLink: ({ email }) => AppMessage.RequestedEmailLink({ email }),
-      RequestedSignOut: () => AppMessage.RequestedSignOut(),
-      RequestedOpen: () => AppMessage.RequestedOpenSettings(),
-      RequestedClose: () => AppMessage.RequestedCloseSettings(),
-      RequestedPronunciations: () => AppMessage.RequestedOpenPronunciations(),
-      Saved: ({ connection }) => AppMessage.SavedSettings({ connection }),
-      ToggledAutoArchive: ({ checked }) => AppMessage.ToggledAutoArchiveOnFinish({ checked }),
-    },
-    slots: {
-      pronunciations: PronunciationDialog(h, pronunciationsId, {
-        ...pronunciations,
-        rules: pronunciations.rules === null ? null : filterPronunciations(pronunciations.rules, pronunciations.search),
-      }, {
-        close: AppMessage.RequestedClosePronunciations(),
-        retry: AppMessage.RequestedFetchPronunciations(),
-        save: AppMessage.SubmittedPronunciation(),
-        cancel: AppMessage.CancelledEditPronunciation(),
-        search: (value) => AppMessage.ChangedPronunciationSearch({ value }),
-        term: (value) => AppMessage.ChangedPronunciationTerm({ value }),
-        spoken: (value) => AppMessage.ChangedPronunciationSpoken({ value }),
-        language: (value) => AppMessage.ChangedPronunciationLanguage({ value }),
-        caseSensitive: (value) => AppMessage.ChangedPronunciationCase({ value }),
-        edit: (id) => AppMessage.RequestedEditPronunciation({ id }),
-        remove: (id) => AppMessage.RequestedDeletePronunciation({ id }),
-      }),
-    },
-  })
-}
 
 export { queuedIds }
 

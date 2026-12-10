@@ -9,13 +9,16 @@ import { FetchEpisodes, FetchVoices, StoreConnection } from "~/command"
 import { FetchQueue } from "~/queueCommands"
 import { SignInDialog, type SignInProps } from "~/components/SignInDialog"
 import { apiToken } from "~/core/api"
+import { FetchFeed } from "~/feedCommands"
 import { baseModel, connection, defaultFlags, harbourDays, withEpisodes } from "~/fixture"
 import { AppMessage } from "~/message"
+import { Screen } from "~/model"
 import type { AppCommand } from "~/transition"
 import { initApp, updateApp } from "~/update"
 
 const managed = { email: true, apple: false }
 const diy = { email: false, apple: false }
+const navigateToSettings = AppMessage.ClickedNavigate({ destination: "Settings" })
 const describeCommands = (commands: ReadonlyArray<AppCommand>) => commands.map((command) => ({
   name: command.name,
   args: "args" in command ? command.args : undefined,
@@ -27,13 +30,18 @@ describe("managed sign-in", () => {
     expect(commands.map((command) => command.name)).toEqual([FetchEpisodes.key, FetchQueue.key, FetchVoices.key, "HtmlCommand.focus"])
     expect(model.authConfig).toBeNull()
 
-    const opened = updateApp(model, AppMessage.RequestedOpenSettings())
-    expect(describeCommands(opened.commands)).toEqual([{ name: FetchAuthConfig.key, args: { origin: "", openId: 1 } }])
-    const unauthorized = updateApp(model, AppMessage.FailedFetchEpisodes({
-      generation: 0, request: 1, failure: { status: 401, message: "Unauthorized" },
-    }))
-    expect(unauthorized.model.isSettingsOpen).toBe(true)
-    expect(describeCommands(unauthorized.commands)).toEqual(describeCommands(opened.commands))
+    const opened = updateApp(model, navigateToSettings)
+    expect(opened.model.screen).toEqual(Screen.Settings())
+    expect(describeCommands(opened.commands)).toEqual([
+      { name: FetchFeed.key, args: { connection, generation: 0 } },
+      { name: FetchAuthConfig.key, args: { origin: "", openId: 1 } },
+    ])
+    expect(updateApp(opened.model, navigateToSettings).commands).toEqual([])
+    const reply = AppMessage.GotAuthConfig({ origin: "", openId: 1, config: managed })
+    const home = updateApp(opened.model, AppMessage.ClickedNavigate({ destination: "Home" })).model
+    expect(updateApp(home, reply).model.authConfig).toBeNull()
+    const reopened = updateApp(home, navigateToSettings).model
+    expect(updateApp(reopened, reply).model.authConfig).toBeNull()
   })
 
   test("an email link is scrubbed and exchanged on the page's server before loading Episodes", () => {
@@ -56,7 +64,7 @@ describe("managed sign-in", () => {
   })
 
   test("email submit and logout use the current server, and logout clears the token and Library", () => {
-    const opened = updateApp(withEpisodes(baseModel(), [harbourDays]), AppMessage.RequestedOpenSettings()).model
+    const opened = updateApp(withEpisodes(baseModel(), [harbourDays]), navigateToSettings).model
     const configured = updateApp(opened, AppMessage.GotAuthConfig({ origin: "", openId: 1, config: managed })).model
     const requested = updateApp(configured, AppMessage.RequestedSignOut())
     expect(describeCommands(requested.commands)).toEqual([{ name: LogoutClient.key, args: { generation: 0, connection } }])
@@ -64,13 +72,23 @@ describe("managed sign-in", () => {
     expect(Redacted.value(signedOut.model.connection.token)).toBe("")
     expect(signedOut.model.maybeEpisodes).toEqual(Option.some([]))
     expect(describeCommands(signedOut.commands)).toEqual([{ name: StoreConnection.key, args: { connection: signedOut.model.connection } }])
-    expect(signedOut.model.isSettingsOpen).toBe(true)
+    expect(signedOut.model.screen).toEqual(Screen.Settings())
 
     const sent = updateApp(signedOut.model, AppMessage.RequestedEmailLink({ email: " listener@example.com " }))
     expect(describeCommands(sent.commands)).toEqual([{
       name: SendEmailLink.key, args: { origin: "", generation: 1, email: "listener@example.com" },
     }])
     expect(updateApp(sent.model, AppMessage.FinishedEmailLink({ generation: 1, error: null })).model.emailSent).toBe(true)
+  })
+
+  test.each([
+    AppMessage.FinishedEmailVerify({ generation: 0, token: null, error: "Login link expired" }),
+    AppMessage.FinishedSignOut({ generation: 0, error: "Sign-out failed" }),
+  ])("$_tag opens Feed & Settings with the auth error", (reply) => {
+    const result = updateApp(baseModel(), reply)
+    expect(result.model.screen).toEqual(Screen.Settings())
+    expect(result.model.authError).toBe(reply.error)
+    expect(describeCommands(result.commands)).toContainEqual({ name: FetchAuthConfig.key, args: { origin: "", openId: 1 } })
   })
 
   it.effect("shows enabled sign-in actions and keeps DIY on the manual form", () =>
