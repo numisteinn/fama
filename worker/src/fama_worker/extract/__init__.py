@@ -48,8 +48,12 @@ def _file(path: Path, content_type: str | None, base_url: str | None = None) -> 
 
 
 def _url(url: str) -> Document:
-    from fama_worker.extract import web
+    from fama_worker.extract import web, x
 
+    post = x.post_id(url)
+    if post is not None:
+        document, declared = x.extract_post(post)
+        return dataclasses.replace(document, language=declared)
     response, downloaded = web.download(url)
     if downloaded is not None:
         try:
