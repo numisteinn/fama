@@ -33,7 +33,7 @@ def _author(author: str | None) -> str | None:
     return author if author and len(author.split()) <= 6 else None
 
 
-def _cover(url: str | None) -> Cover | None:
+def download_cover(url: str | None) -> Cover | None:
     if not url:
         return None
     try:
@@ -64,7 +64,7 @@ def from_html(html: str, url: str | None, fallback_title: str, *, fetch_cover: b
         author=_author(meta.author if meta else None),
         language="",
         chapters=tuple(chapters),
-        cover=_cover(meta.image) if fetch_cover and meta else None,
+        cover=download_cover(meta.image) if fetch_cover and meta else None,
     )
     declared = re.search(r"<html[^>]*\blang=[\"']?([a-zA-Z]{2,3})", html[:5000])
     return document, (meta.language if meta and meta.language else None) or (declared[1].lower() if declared else "")

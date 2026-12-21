@@ -21,6 +21,7 @@ from fama_worker.api import MAX_UPLOAD_BYTES, Api, ApiError, ClaimedJob, Claimed
 from fama_worker.engines import all_voices, default_voice
 from fama_worker.eta import Eta
 from fama_worker.extract import extract
+from fama_worker.extract.x import post_id
 from fama_worker.is_llm import IcelandicLlmConfig
 from fama_worker.model import Document, FileSource, Source, UrlSource
 from fama_worker.pipeline import Book, ChapterFile, narrate
@@ -120,6 +121,10 @@ class JobReporter:
 
 
 def _source(api: Api, job: ClaimedJob, directory: Path) -> Source:
+    if isinstance(job.source, UrlSource) and post_id(job.source.url) is not None:
+        # The page an iPhone uploads for an X post is a script shell with no text.
+        log(f"{job.episode_id}: X post, read from FxTwitter" + (", not the uploaded page" if job.source_path else ""))
+        return job.source
     if isinstance(job.source, UrlSource) and job.source_path:
         response = api.source(job)
         path = directory / "page"

@@ -65,7 +65,7 @@ def clean_markdown(text: str) -> str:
     return text
 
 
-def _sentence(title: str) -> str:
+def heading_sentence(title: str) -> str:
     return title if re.search(r"[.!?:]$", title) else f"{title}."
 
 
@@ -112,7 +112,7 @@ def markdown_chapters(markdown: str, title: str) -> tuple[str | None, list[Chapt
         if split_level is not None and level == split_level:
             chapters.append((heading, []))
         elif heading:
-            chapters[-1][1].append(_sentence(heading))
+            chapters[-1][1].append(heading_sentence(heading))
         if body:
             chapters[-1][1].append(body)
     result = [Chapter(t, "\n\n".join(parts)) for t, parts in chapters if any(words(p) for p in parts)]
