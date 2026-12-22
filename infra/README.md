@@ -23,6 +23,7 @@ One stage is one deployment.
 Worker secrets:
 
 - `FAMA_WORKER_TOKEN`: the `WorkerToken` value. It is made once and stays the same on every rerun.
+- `FAMA_DOMAIN` (optional): a custom domain for the Worker, for example `fama.example.com`. Read from the environment or `infra/.env` on each deploy. Its zone must be in the account. Alchemy adds the DNS record and the certificate, and the domain becomes the server URL that `fama setup` prints. The `workers.dev` URL stays on, because feed and media links use the host of the request, and podcast apps keep the links they subscribed to. A deploy without `FAMA_DOMAIN` detaches the domain, so keep it in `infra/.env`.
 - `WORKER_WAKE_URL` and `WORKER_WAKE_SECRET` (optional, D5): read from the environment or `infra/.env` on each deploy. Set both or neither. A deploy without them removes them from the Worker, so keep them in `infra/.env` (git-ignored).
 
 ## State

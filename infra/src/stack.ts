@@ -47,6 +47,11 @@ export const famaProgram = Effect.gen(function* () {
       ? { WORKER_WAKE_URL: Redacted.make(wakeUrl.value), WORKER_WAKE_SECRET: wakeSecret.value }
       : {}
 
+  // Optional custom domain, for example `fama.example.com`, read from the environment or infra/.env
+  // on every deploy. Its zone must be in the account. The workers.dev URL stays on, so feed links that
+  // podcast apps already hold keep working. A deploy without it detaches the domain.
+  const domain = yield* Config.option(Config.String("FAMA_DOMAIN"))
+
   const authVars = yield* Config.all({
     AUTH_EMAIL_MODE: Config.String("AUTH_EMAIL_MODE").pipe(Config.withDefault(AUTH_VARS.AUTH_EMAIL_MODE)),
     AUTH_EMAIL_FROM: Config.String("AUTH_EMAIL_FROM").pipe(Config.withDefault(AUTH_VARS.AUTH_EMAIL_FROM)),
@@ -67,6 +72,7 @@ export const famaProgram = Effect.gen(function* () {
       runWorkerFirst: [...ASSETS.runWorkerFirst],
     },
     rules: MODULE_RULES.map((rule) => ({ type: rule.type, globs: [...rule.globs] })),
+    ...(Option.isSome(domain) ? { domain: domain.value } : {}),
     env: {
       DB: db,
       MEDIA: media,
